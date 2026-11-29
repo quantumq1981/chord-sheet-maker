@@ -38,11 +38,11 @@ Use the family name. Tab Translator Pro already uses all of them except "Chart s
 | Chart look | **Chart settings** | Sliders icon on the chart toolbar; groups differ per app. |
 | A tapped chord | **Chord sheet** | Bottom sheet: notes + intervals, match %, Hear it, Change chord, Could also be, diagrams. |
 | Messages | **Toast** | Undo on anything destructive. No `alert` / `confirm` / `prompt`. |
-| Rare tools | **Tools** (Pro) / folded **Advanced** (inside a sheet) | Grouped by job, never a global "power mode". |
+| Rare tools | **Tools** (Pro) / folded **Advanced** (inside a sheet) | Grouped by job, never a global "power mode" and never behind a PIN. |
 
 **Places on screen, every app:** Open · Chart · (Listen or Perform) · Library. Bottom bar below
 1024 px, left rail at 1024 px and up. Pro's Capture → Open, Prepare → Chart, Perform stays,
-Setlist moves to Library. *(Pro phase 2 — owner decision pending.)*
+Setlist moves to Library. **Decided by the owner, 2026-11-29.**
 
 ## 2. Two themes, one brand
 
@@ -108,10 +108,10 @@ Each row says what it is for in one short line. Format names stay as accessible 
 | # | Repo | Step |
 |---|---|---|
 | F | all three | This file + CLAUDE.md links. ✅ 2026-11-29 |
-| 2 | Pro | Chart-first iPad portrait + phone; the four places (**decide**) |
+| 2 | Pro | Chart-first iPad portrait + phone; the four places Open · Chart · Perform · Library (decided 2026-11-29) |
 | 4 | Pro | One Share sheet in the §3 order (handlers unchanged) |
 | 3 | Pro | Song details as chips writing the header lines |
-| 5 | Pro | Tools menu + Library; Settings → Chart settings (**decide**: Advanced, PIN) |
+| 5 | Pro | Tools menu + Library; Settings → Chart settings. Advanced and the power-mode PIN are retired (decided 2026-11-29): every tool is in Tools, no PIN |
 | 6 | Pro | Polish: tiers, paper sheet, Stage theme, toasts instead of `confirm` / `prompt`, icon set |
 | 7 | Pro | Chord sheet (re-vendor `recognitionEngine.mjs` for `readChord` first) |
 | — | TTP | "⚙ Settings" → "Chart settings"; icons from the shared paths; toast naming Pro on a decode/link arrival |
