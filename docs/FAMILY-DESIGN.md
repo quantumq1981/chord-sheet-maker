@@ -108,9 +108,9 @@ Each row says what it is for in one short line. Format names stay as accessible 
 | # | Repo | Step |
 |---|---|---|
 | F | all three | This file + CLAUDE.md links. ✅ 2026-11-29 |
-| 2 | Pro | Chart-first iPad portrait + phone; the four places Open · Chart · Perform · Library (decided 2026-11-29) |
-| 4 | Pro | One Share sheet in the §3 order (handlers unchanged) |
-| 3 | Pro | Song details as chips writing the header lines |
+| 2 | Pro | Chart-first iPad portrait + phone; the four places Open · Chart · Perform · Library (decided 2026-11-29) ✅ 2026-11-29 |
+| 4 | Pro | One Share sheet in the §3 order (handlers unchanged) ✅ 2026-11-29 |
+| 3 | Pro | Song details as chips writing the header lines ✅ 2026-11-29 |
 | 5 | Pro | Tools menu + Library; Settings → Chart settings. Advanced and the power-mode PIN are retired (decided 2026-11-29): every tool is in Tools, no PIN |
 | 6 | Pro | Polish: tiers, paper sheet, Stage theme, toasts instead of `confirm` / `prompt`, icon set |
 | 7 | Pro | Chord sheet (re-vendor `recognitionEngine.mjs` for `readChord` first) |
