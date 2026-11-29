@@ -21,6 +21,7 @@ The family is **recognize → normalize → finish**:
 - **CSMPN** (Chord Sheet Maker Pro Notation) is the canonical interchange text; ChordPro / MusicXML / CSML ride alongside.
 - **Same-origin localStorage handoff** — forward `csm:handoff:v1` (→ Pro, `?import=handoff`, optional `parts[]`), reverse `ttp:decode:v1` (→ Tab Translator, `?import=decode`, optional `intent: "link"` = open the score ready to link a recording) and lyrics `csm:lyrics:v1` (→ Pro Perform Lyrics, `?import=lyrics`). CSMPN may carry a `Tempo Map:` header. Versioned; any same-origin sender interoperable. Canonical spec: `docs/HANDOFF-CONTRACT.md` (lives in this repo).
 - All three are **client-side, iOS-Safari-first, zero-server** static web apps on GitHub Pages.
+- **Shared design rules — `docs/FAMILY-DESIGN.md`** (the same file in all three repos; change all three together). One name per thing (Open · Chart · Listen/Perform · Library, Share, Chart settings, chord sheet, toasts), two themes with one brand orange (Desk `#b8350f` / Stage `#ff6b35`), Share-sheet order, the cross-repo order of work and a checklist for every UI change. Family design canvas: https://claude.ai/artifact/V6cspD2hdxLg4nRr7UEy3Q (private). **Before any UI work in this repo, read it and check the change against the other two apps.**
 
 **This repo is the family's converter workbench / lab (the "normalize" stage).**
 
