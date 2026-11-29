@@ -1,0 +1,127 @@
+# Chord Sheet family — shared design rules
+
+> **The same file lives in all three repos** (`chord-sheet-maker-pro`, `chord-sheet-maker`,
+> `Tab-Translator-Pro`, each at `docs/FAMILY-DESIGN.md`). Change all three together, in one
+> session with the three repos attached.
+>
+> Written 2026-11-29. Design canvas: https://claude.ai/artifact/V6cspD2hdxLg4nRr7UEy3Q
+> (private to the owner; share it from the canvas's Share menu).
+
+The three apps are one product: **recognize → normalize → finish**. A user moves between
+them in one browser tab (same origin, same-origin `localStorage` handoffs), so every UI
+change in one app is checked against the other two before it ships.
+
+| App | Stage | Theme | Redesign status (2026-11-29) |
+|---|---|---|---|
+| Tab Translator Pro | Recognize | Stage (dark) | Built, steps 1–5 (`docs/UX-REVIEW-2026-11-26.md`, canvas https://claude.ai/artifact/7j9FDiGxFMAkbxWX2kmJHE) |
+| Chord Sheet Maker | Normalize (the lab) | Desk (light) | None yet; only small matching changes planned |
+| Chord Sheet Maker Pro | Finish (the stage) | Desk + planned Stage | Quick fixes in PR #387; phases 2–6 in `docs/UI-REDESIGN-HANDOFF.md` (Pro repo), canvas https://claude.ai/artifact/5rGqwUibb4sHQ81qMrzKJ9 |
+
+Handoffs (spec: `chord-sheet-maker/docs/HANDOFF-CONTRACT.md`): `csm:handoff:v1` (chart → Pro,
+optional `parts[]`, `Tempo Map:`), `ttp:decode:v1` (raw file → Tab Translator, optional
+`intent: "link"`), `csm:lyrics:v1` (lyrics → Pro Perform Lyrics).
+
+---
+
+## 1. One name per thing
+
+Use the family name. Tab Translator Pro already uses all of them except "Chart settings".
+
+| Thing | Family name | Notes |
+|---|---|---|
+| Bring a file in | **Open** | One drop zone; the file type is read from its bytes (TTP `sniffFile`, Pro `sniffBinaryMusicExt`). The format list goes under "How it works". |
+| The chart | **Chart** | Views are tabs on the chart (TTP: Chart · Grid · Tab · Lyrics; Pro: Fake book · Slash-Rhythm · Tab · Lyrics). |
+| Editing | **Edit** | A toggle on the chart, not a place of its own. |
+| The app's own job | **Listen** (TTP) / **Perform** (Pro) | The one place that differs between apps. |
+| Saved songs | **Library** | Songs + setlists (+ Backup in Pro). |
+| Send or save out | **Share** | One sheet, grouped by what each row is for (§3). Not "Export". |
+| Chart look | **Chart settings** | Sliders icon on the chart toolbar; groups differ per app. |
+| A tapped chord | **Chord sheet** | Bottom sheet: notes + intervals, match %, Hear it, Change chord, Could also be, diagrams. |
+| Messages | **Toast** | Undo on anything destructive. No `alert` / `confirm` / `prompt`. |
+| Rare tools | **Tools** (Pro) / folded **Advanced** (inside a sheet) | Grouped by job, never a global "power mode". |
+
+**Places on screen, every app:** Open · Chart · (Listen or Perform) · Library. Bottom bar below
+1024 px, left rail at 1024 px and up. Pro's Capture → Open, Prepare → Chart, Perform stays,
+Setlist moves to Library. *(Pro phase 2 — owner decision pending.)*
+
+## 2. Two themes, one brand
+
+The tokens already exist (`ui.css` / `index.html` `:root` in Pro, `src/styles.css` in the lab,
+the `C` object in `TabDecoderPro.tsx`). Do not add a third palette.
+
+| Role | Desk (writing, paper, print) | Stage (dim rooms, audio) |
+|---|---|---|
+| Ground | `#e8e4d8` | `#0b0b0f` |
+| Chrome / panel | `#faf8f2` | `#17171d` |
+| Paper / raised | `#ffffff` | `#22222b` |
+| Line | `#d3c9b3` | `#33333d` |
+| Text | `#20201c` | `#efe9dc` |
+| Muted | `#6c6656` | `#9aa0a6` |
+| Brand | `#b8350f` | `#ff6b35` |
+| Brand tint / chord | `#f0ddd0` | `#ffd9c7` |
+
+- Pro's planned **Stage theme** = the Stage column exactly (a CSS-variable swap).
+- Stage cyan `#57d1d6`, green `#98c379`, red `#e06c75`, amber `#e9a24b` are status colours, never the brand.
+- **Print is always black on white**, in every app and theme.
+
+**Button tiers:** Primary (brand fill, one per screen — usually Share) · Secondary (ink outline —
+Open) · Quiet (regular weight, everything else) · Transport (ink pill, playback only).
+
+**Type has three jobs:**
+1. Interface text: the system font (`system-ui, -apple-system, …`). Pro's Helvetica and the lab's Inter move to it.
+2. Chord names in interface lists, the review list and the chord-sheet header: Space Mono.
+3. The fake-book sheet: the user's paper fonts (EB Garamond, Patrick Hand SC, Kalam). Never used for interface text.
+
+**Icons:** one inline stroke-SVG set (24 px box, 2 px stroke, round caps and joins), the same
+path data in every repo. No emoji as icons. Core set: Open, Chart, Listen, Perform, Library,
+Share, Chart settings, Tuner, Play, Loop, Close, Tools.
+
+**Motion and cost (iPad/iPhone first):** 120 ms on interface elements only; transform and
+opacity only; off under `prefers-reduced-motion`. No `backdrop-filter`, animated shadows or
+gradients, canvas backgrounds, or new web fonts.
+
+**Touch and access:** 44 × 44 px targets under `pointer: coarse`; tabs are real tablists
+(`aria-selected`), toggles carry `aria-pressed`, selection is never colour alone; visible
+`:focus-visible` ring; no on-screen text below 12 px.
+
+## 3. Share sheet order
+
+Same order in every app; the first row is the app's main output.
+
+1. **Main output** — TTP: *Open in Chord Sheet Maker Pro*. Pro: *Print or save as PDF* (+ Fit on one page). Lab: *Open in Chord Sheet Maker Pro*.
+2. **Quick** — PDF file · Image · Copy text (Pro adds *Add to a setlist*; the lab adds *Link a recording*).
+3. **For notation apps** — MusicXML, MIDI, AlphaTex / Fake book.
+4. **As text** — ChordPro, ABC.
+5. **Advanced** (folded) — CSMPN, ChordSlashML, SVG and the rest.
+
+Each row says what it is for in one short line. Format names stay as accessible names.
+
+## 4. Crossing between apps
+
+- The arriving app opens on **Chart**, with a toast naming the sender and **Undo**.
+- The look changes theme on arrival; the words do not.
+- Pro's **Open** offers "Read a tab or score with Tab Translator Pro" and "Link a recording to
+  this score" (`ttp:decode:v1`) next to its own file picker, not buried in a menu.
+
+## 5. Order of work
+
+| # | Repo | Step |
+|---|---|---|
+| F | all three | This file + CLAUDE.md links. ✅ 2026-11-29 |
+| 2 | Pro | Chart-first iPad portrait + phone; the four places (**decide**) |
+| 4 | Pro | One Share sheet in the §3 order (handlers unchanged) |
+| 3 | Pro | Song details as chips writing the header lines |
+| 5 | Pro | Tools menu + Library; Settings → Chart settings (**decide**: Advanced, PIN) |
+| 6 | Pro | Polish: tiers, paper sheet, Stage theme, toasts instead of `confirm` / `prompt`, icon set |
+| 7 | Pro | Chord sheet (re-vendor `recognitionEngine.mjs` for `readChord` first) |
+| — | TTP | "⚙ Settings" → "Chart settings"; icons from the shared paths; toast naming Pro on a decode/link arrival |
+| — | Lab | Share order (§3); system font; shared icons |
+
+## 6. Checklist for any UI change
+
+- [ ] Uses the family name (§1) for anything a user sees in more than one app.
+- [ ] Uses the theme tokens (§2); no new colours or fonts.
+- [ ] Does not change a handoff envelope without updating `HANDOFF-CONTRACT.md` and both ends.
+- [ ] If the change is a pattern the other apps have too, the other repos get a matching item in §5.
+- [ ] 44 px targets, focus ring, no emoji icons, reduced-motion respected, print stays black on white.
+- [ ] Checked at 390 × 844, 820 × 1180 and 1366 × 900; real-device check on iPhone/iPad Safari listed as pending if not done.
