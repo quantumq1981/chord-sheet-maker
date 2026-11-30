@@ -112,7 +112,7 @@ Each row says what it is for in one short line. Format names stay as accessible 
 | 4 | Pro | One Share sheet in the §3 order (handlers unchanged) ✅ 2026-11-29 |
 | 3 | Pro | Song details as chips writing the header lines ✅ 2026-11-29 |
 | 5 | Pro | Tools menu + Library; Settings → Chart settings. Advanced and the power-mode PIN are retired (decided 2026-11-29): every tool is in Tools, no PIN ✅ 2026-11-29 |
-| 6 | Pro | Polish: tiers, paper sheet, Stage theme, toasts instead of `confirm` / `prompt`, icon set |
+| 6 | Pro | Polish: tiers, paper sheet, Stage theme, toasts instead of `confirm` / `prompt`, icon set ✅ 2026-11-30 |
 | 7 | Pro | Chord sheet (re-vendor `recognitionEngine.mjs` for `readChord` first) |
 | — | TTP | "⚙ Settings" → "Chart settings"; icons from the shared paths; toast naming Pro on a decode/link arrival |
 | — | Lab | Share order (§3); system font; shared icons |
