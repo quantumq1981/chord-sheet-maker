@@ -1,4 +1,69 @@
-# Session Handoff & Two‑App Integration Brief
+# Session Handoff — chord-sheet-maker
+
+## ▶ Start here (updated 2026-12-02)
+
+**Role now:** this repo is the family's **score & tab editor**, the *Write* stage of recognize → **write** → finish
+(Tab Translator Pro → Chord Sheet Maker → Chord Sheet Maker Pro). Rules shared by all three apps:
+`docs/FAMILY-DESIGN.md` (identical in each repo). Design canvas: https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs
+(private). Handoff envelopes between the apps: `docs/HANDOFF-CONTRACT.md` (unchanged by W1/W2a).
+
+### Done (all merged)
+| Phase | PR | What |
+|---|---|---|
+| W1 shell | #252 (+ Pro #402, TTP #186) | Places Open · Chart, one Share sheet (adds Guitar Pro · MIDI · AlphaTex), Chart settings sheet, system font, shared icons, AlphaTab playback; AlphaTab worker files copied to `dist/assets/` (renders went from a 20 s timeout to ~1 s) |
+| W2a Write | #253 (+ Pro #403, TTP #188) | The **Write** place: hand editing of tab — cursor, fret keypad (two-digit frets), lengths/dots/rests, insert/delete beats and bars, undo/redo, blank templates, play from cursor, Chart → **Edit** / **Done** → Chart |
+
+Details of both are in `CLAUDE.md` ("Phase W1" and "Phase W2a"). Tests: 442 passing (`npm test`), `npm run build` clean.
+
+### How Write works (one paragraph)
+AlphaTab has no editor, so `src/write/` keeps its **own model** (string 0 = lowest, tuning low → high, 960 ticks
+per quarter) with pure ops that never mutate and never overflow a bar. The score is drawn by converting the model
+to AlphaTex → AlphaTab Score → **GP7 bytes** fed to the shared `AlphaTabRenderer` (its proven worker path); the cursor
+is an overlay placed from `api.boundsLookup`. Opening a score converts it with `fromAlphaTab` and **counts**
+whatever it can't hold yet; Done loads the edited score back into Chart as `<title>.gp`, so every Share row works.
+
+### Gotchas already paid for (don't re-learn)
+- AlphaTab: `Note.string` 1 = **lowest**; `staff.tuning` is **high → low**; AlphaTex string 1 = **highest**.
+- Dead notes must be written `fret.str{x}` (a bare `x.str` loses the fret). A GP "4:4 tuplet" is no tuplet; others
+  are `{tu n}` / `{tu (n d)}`. A full-bar rest is `isFullBarRest` with a *whole* duration in any meter — expand it to
+  the bar's rests. `\hideDynamics` is written (the model has no dynamics; otherwise every first note shows "f").
+- Leftover time from tuplets must be filled with `exactRests` (plain + triplet rests) or the op refused — never
+  dropped, or later notes drift.
+- Frets from a file are kept as written; only typed frets stop at 24.
+- A worker render's bounds arrive **after** `renderFinished`: place overlays on `postRenderFinished`.
+- `.gp` files are zips; `sniffFormat` checks the GP extension before ZIP magic, so name generated files `*.gp`.
+- Re-render after an edit ≈ 0.4 s on a 117-bar, 9-track score (Peg). Fine for now; incremental render is a later lever.
+
+### Open items
+1. **Device check (owner, iPhone/iPad Safari):** tap accuracy on notes/beats; the docked keypad; no on-screen keyboard
+   except the title field; Play from the cursor with the silent switch on; W1's print from Share and playback.
+2. **W2b — Write extras** (next PR, plan in `FAMILY-DESIGN.md` §5):
+   - Techniques: the model already carries `fx` (h, v, pm, lr, g, ac, hac, st, nh) — add a technique row to the keypad
+     and ops to toggle them; then bends, slides, grace notes (currently counted as "not editable").
+   - Chord symbols: `EditBeat.chord` exists and is written as `{ch "…"}` — add an editor (reuse the chord-name
+     grammar from Pro/TTP rather than inventing one).
+   - Repeats, endings, sections, meter and key changes (per bar; `timeSig` is already per bar), tuning and capo
+     per track. Each needs a model field, a `toAlphaTex` line, a `fromAlphaTab` read and a round-trip test.
+   - Second voices are dropped and counted today; decide whether W2b edits voice 2 or keeps it read-only.
+3. **W3 — MIDI in:** Web MIDI step entry and live take (Chrome/Edge/Firefox only; Safari has no Web MIDI, so the
+   keypad stays the iOS input), MIDI file import, and `csm:edit:v1` "Edit in Chord Sheet Maker" from TTP and Pro —
+   **contract change first** in `HANDOFF-CONTRACT.md`, then both ends.
+4. Cleanup: dead setter-only state in `App.tsx` (`setChordProText`, `setCsmpnFakeBookText`, …) left from W1.
+
+### How to verify a change
+`npm test` · `npm run build` · then the real app: `npx vite preview --port 4173` and drive it with Playwright
+(Chromium is pre-installed in cloud sessions) at 390×844, 820×1180 and 1366×900. The W2a run: open
+`src/Steely Dan - Peg.gp4` → Edit → arrows to bar 8 → type 7 → ⌘Z → tap a note → Insert bar → type 5 → Done →
+Share → Guitar Pro (.gp); and Write → New tab · Bass → type frets → Play → reload (work is kept). Check no
+horizontal overflow and no console errors. Mutation-check new ops (break them, confirm a test fails).
+
+---
+
+## History — the June 2026 audit/refactor session
+
+> Kept for the record. Parts B–D below were the plan for the **"Open in Pro"** handoff; that shipped long ago
+> (`csm:handoff:v1`, see `HANDOFF-CONTRACT.md`) and the app's role has since changed to the editor above. Line
+> counts and test counts below are from June 2026.
 
 **Repo:** `quantumq1981/chord-sheet-maker` (this app)
 **Companion:** `quantumq1981/chord-sheet-maker-pro` (the "Pro" presentation app)
