@@ -11,13 +11,15 @@ const ids = (c: ShareCaps) => buildShareGroups(c).map((g) => [g.id, g.rows.map((
 describe('places', () => {
   it('keeps the family order and lists only built places', () => {
     expect(ALL_PLACES.map((p) => p.id)).toEqual(['open', 'chart', 'write', 'library']);
-    expect(availablePlaces().map((p) => p.id)).toEqual(['open', 'chart']);
+    expect(availablePlaces().map((p) => p.id)).toEqual(['open', 'chart', 'write']);
     expect(availablePlaces(['library', 'open', 'write']).map((p) => p.id)).toEqual(['open', 'write', 'library']);
   });
   it('is on Open with no file, else follows the choice', () => {
-    expect(currentPlace('empty', false)).toBe('open');
-    expect(currentPlace('notation', false)).toBe('chart');
-    expect(currentPlace('alphatab', true)).toBe('open');
+    expect(currentPlace('empty', 'chart')).toBe('open');
+    expect(currentPlace('notation', 'chart')).toBe('chart');
+    expect(currentPlace('alphatab', 'open')).toBe('open');
+    expect(currentPlace('empty', 'write')).toBe('write');
+    expect(currentPlace('notation', 'write')).toBe('write');
   });
 });
 

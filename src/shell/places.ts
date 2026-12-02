@@ -1,8 +1,8 @@
 // places.ts — the family's places for this app (docs/FAMILY-DESIGN.md §1).
 //
-// Open · Chart · Write · Library. Write (the score & tab editor) and Library
-// arrive in later phases; until then only the places that exist are listed, so
-// nothing on screen leads to an empty page.
+// Open · Chart · Write · Library. Write (the score & tab editor) arrived in
+// Phase W2a; Library comes later. Only places that exist are listed, so nothing
+// on screen leads to an empty page.
 
 export type PlaceId = 'open' | 'chart' | 'write' | 'library';
 
@@ -20,18 +20,19 @@ export const ALL_PLACES: readonly Place[] = [
 ];
 
 /** Places built so far, in family order. */
-export const BUILT_PLACES: readonly PlaceId[] = ['open', 'chart'];
+export const BUILT_PLACES: readonly PlaceId[] = ['open', 'chart', 'write'];
 
 export function availablePlaces(built: readonly PlaceId[] = BUILT_PLACES): Place[] {
   return ALL_PLACES.filter((p) => built.includes(p.id));
 }
 
 /**
- * Which place is showing. With no file loaded there is no chart, so the app is
- * always on Open; otherwise the user's choice (Open while a file is loaded lets
- * them pick another file without losing the current one).
+ * Which place is showing, from the user's last choice. Chart needs a loaded file,
+ * so with none it falls back to Open; Open and Write work without one (Write can
+ * start from a blank template).
  */
-export function currentPlace(appMode: string, wantsOpen: boolean): PlaceId {
-  if (appMode === 'empty') return 'open';
-  return wantsOpen ? 'open' : 'chart';
+export function currentPlace(appMode: string, choice: PlaceId): PlaceId {
+  if (choice === 'write' || choice === 'open') return choice;
+  if (choice === 'chart' && appMode !== 'empty') return 'chart';
+  return 'open';
 }

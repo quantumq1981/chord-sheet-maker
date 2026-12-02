@@ -21,4 +21,6 @@ export interface AlphaTabUiSettings {
   /** Semitone offset applied via notation.transpositionPitches (GP files only).
    *  MusicXML files use the transposeMusicXML() XML-level path instead. */
   transposeSemitones?: number;
+  /** Collect note positions after rendering (the Write place uses them to tap a note). */
+  includeNoteBounds?: boolean;
 }

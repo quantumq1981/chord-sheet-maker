@@ -1,7 +1,8 @@
 // icons.ts — the family icon set (docs/FAMILY-DESIGN.md §2): one inline
 // stroke-SVG set, 24 px box, 2 px stroke, round caps and joins. The path data is
 // copied verbatim from chord-sheet-maker-pro/icons.js (PATHS); change both
-// together. `write` and `pause` were added to both on 2026-12-02.
+// together. `write` and `pause` were added to both on 2026-12-02; `undo`, `redo`, `left`
+// and `right` (the Write place) on 2026-12-02 too.
 
 export const ICON_PATHS = {
   open: 'M4 7h6l2 2h8v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z',
@@ -28,6 +29,10 @@ export const ICON_PATHS = {
   zoomIn: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5M8 11h6M11 8v6',
   zoomOut: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5M8 11h6',
   expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  undo: 'M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3',
+  redo: 'M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3',
+  left: 'M15 6l-6 6 6 6',
+  right: 'M9 6l6 6-6 6',
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;

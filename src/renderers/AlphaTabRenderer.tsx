@@ -112,6 +112,7 @@ export default function AlphaTabRenderer({
     // containers. Render all SVG chunks once the score is laid out so exporting
     // PDF/PNG/SVG sees the same content the user sees.
     s.core.enableLazyLoading = false;
+    s.core.includeNoteBounds = Boolean(uiSettings.includeNoteBounds);
     // The player (and its 1 MB sound font) is only switched on after the first
     // ▶ Play, so opening a score costs nothing extra on a phone.
     s.player.enablePlayer = Boolean(uiSettings.enablePlayer);
