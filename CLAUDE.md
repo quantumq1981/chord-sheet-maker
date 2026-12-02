@@ -87,8 +87,11 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   Share row works on edited scores. A new seed or New keeps the old work behind the toast's Undo.
 - `shell/audioSession.ts` (counted claim/release of the iOS "playback" session) is used by App's player and Write's.
 - Checked in Chromium at 390 / 820 / 1366 px (Peg: Edit → type 7 → undo → tap → insert bar → Done → Share .gp; blank
-  bass tab → play from cursor → reload keeps the work). Re-render after an edit ≈ 0.4 s on Peg. **Device check
-  pending:** tap accuracy, docked keypad, and that no on-screen keyboard opens (only the title field takes text).
+  bass tab → play from cursor → reload keeps the work). Re-render after an edit ≈ 0.4 s on Peg. **iPhone checked
+  2026-12-02** (iOS 26.4 simulator, Safari): tap → cursor, docked keypad, keyboard only for the title — all pass; a
+  score tap now blurs the title (iOS kept the keyboard up). iPad only in emulated Chromium so far; audio and print
+  still need a real device (see the handoff doc, Open items 1).
+- The corpus round-trip test has a 60 s budget (it runs ~5 s on CI runners and tripped vitest's 5 s default).
 
 ## Project Role
 

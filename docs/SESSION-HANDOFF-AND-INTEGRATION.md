@@ -35,8 +35,16 @@ whatever it can't hold yet; Done loads the edited score back into Chart as `<tit
 - Re-render after an edit ≈ 0.4 s on a 117-bar, 9-track score (Peg). Fine for now; incremental render is a later lever.
 
 ### Open items
-1. **Device check (owner, iPhone/iPad Safari):** tap accuracy on notes/beats; the docked keypad; no on-screen keyboard
-   except the title field; Play from the cursor with the silent switch on; W1's print from Share and playback.
+1. **Device check — partly done 2026-12-02 (iOS Simulator, iPhone 16 Pro, iOS 26.4, Safari, live Pages build):**
+   ✅ tap a fret → cursor on that note (bar 1 E/3, bar 2 G/5); tap an empty string line → cursor on that string
+   (bar 6 D); ✅ keypad stays docked above the place bar while the score scrolls; ✅ no keyboard from keypad or score
+   taps, the title field opens it, and a keypad tap while the title has focus closes it and types into the tab.
+   Fixed from that run: a **score** tap left the title focused (keyboard stayed up) → `onTap` now blurs it; the
+   **New** `<summary>` sat ~10 px high (`display: list-item`) → flex-centred.
+   **iPad:** the simulator service only offers iPhone, so iPad was checked in touch-emulated Chromium at 834×1194
+   (keypad docked) and 1194×834 (keypad in a side column, by design ≥ 1024 px) — not real Safari.
+   **Still open (owner, real devices):** iPad Safari; Play from the cursor with the silent switch on (audio can't be
+   judged in a simulator); W1's print from Share and playback.
 2. **W2b — Write extras** (next PR, plan in `FAMILY-DESIGN.md` §5):
    - Techniques: the model already carries `fx` (h, v, pm, lr, g, ac, hac, st, nh) — add a technique row to the keypad
      and ops to toggle them; then bends, slides, grace notes (currently counted as "not editable").
