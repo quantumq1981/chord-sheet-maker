@@ -79,6 +79,20 @@ import type {
 } from './types/omr';
 import { loadMusicXmlFromString } from './utils/loadMusicXmlFromString';
 import { DEFAULT_STAVE_PROFILE, DEFAULT_SCALE } from './utils/platform';
+import Icon from './shell/Icon';
+import PlacesNav from './shell/PlacesNav';
+import Sheet from './shell/Sheet';
+import ShareSheet from './shell/ShareSheet';
+import { currentPlace, type PlaceId } from './shell/places';
+import { buildShareGroups, type ShareRowId } from './shell/shareModel';
+import { settingsGroupsFor } from './shell/settingsModel';
+import {
+  loadScoreFromBytes,
+  loadScoreFromMusicXml,
+  scoreToAlphaTex,
+  scoreToGpBytes,
+  scoreToMidiBytes,
+} from './services/scoreExport';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -596,11 +610,11 @@ export default function App() {
     barsPerLine: 4, mode: 'auto', chordBracketStyle: 'separate', repeatStrategy: 'none',
     enharmonicStyle: 'auto', jazzSymbols: false,
   });
-  const [chordProText, setChordProText] = useState('');
-  const [chordProWarnings, setChordProWarnings] = useState<string[]>([]);
-  const [chordProDiagnostics, setChordProDiagnostics] = useState<ConverterDiagnostics | null>(null);
-  const [csmpnFakeBookText, setCsmpnFakeBookText] = useState('');
-  const [csmpnWarnings, setCsmpnWarnings] = useState<string[]>([]);
+  const [, setChordProText] = useState('');
+  const [, setChordProWarnings] = useState<string[]>([]);
+  const [, setChordProDiagnostics] = useState<ConverterDiagnostics | null>(null);
+  const [, setCsmpnFakeBookText] = useState('');
+  const [, setCsmpnWarnings] = useState<string[]>([]);
 
   // ── Chord-chart mode state ──
   const [chartDocument, setChartDocument] = useState<ChordChartDocument | null>(null);
@@ -608,8 +622,8 @@ export default function App() {
   // transpose state + the debounced MusicXML transpose effect live in useTranspose
   // (called below, after pristineXmlText / setLoadedXmlText are available).
   const [detectedFormatLabel, setDetectedFormatLabel] = useState('');
-  const [chartChordProText, setChartChordProText] = useState('');
-  const [chartChordProWarnings, setChartChordProWarnings] = useState<string[]>([]);
+  const [, setChartChordProText] = useState('');
+  const [, setChartChordProWarnings] = useState<string[]>([]);
   const [chartTwoColumn, setChartTwoColumn] = useState(false);
   const [chartFontSize, setChartFontSize] = useState(100);
   /** Raw source text of the loaded chart — used by Stage Mode chord stripping. */
@@ -642,7 +656,14 @@ export default function App() {
   const [alphaTabRenderError, setAlphaTabRenderError] = useState('');
   const [alphaTabNotePositions, setAlphaTabNotePositions] = useState<NotePositionMap[]>([]);
   const [alphaTabFullscreen, setAlphaTabFullscreen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  // ── Shell: places, Share sheet, Chart settings, playback ──
+  const [wantsOpen, setWantsOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const alphaTabApiRef = useRef<alphaTabNS.AlphaTabApi | null>(null);
+  const pendingPlayRef = useRef(false);
+  const [playerState, setPlayerState] = useState<'stopped' | 'loading' | 'playing' | 'paused'>('stopped');
+  const [playerTime, setPlayerTime] = useState('');
 
   // ── Guitar Pro file state ──
   const [gpFileBuffer, setGpFileBuffer] = useState<ArrayBuffer | null>(null);
@@ -1167,7 +1188,7 @@ export default function App() {
   );
 
   const onDrop = useCallback(
-    async (event: React.DragEvent<HTMLDivElement>) => {
+    async (event: React.DragEvent<HTMLElement>) => {
       event.preventDefault();
       setIsDragging(false);
       const file = event.dataTransfer.files?.[0];
@@ -1193,7 +1214,7 @@ export default function App() {
     event.target.value = '';
   }, []);
 
-  const onOmrDrop = useCallback((event: React.DragEvent<HTMLDivElement>) => {
+  const onOmrDrop = useCallback((event: React.DragEvent<HTMLElement>) => {
     event.preventDefault();
     const file = event.dataTransfer.files?.[0] ?? null;
     if (!file) return;
@@ -1694,42 +1715,6 @@ else{window.addEventListener('load',go,{once:true});}
       });
   }, [appMode, getAlphaTabSvgEls, pdfPageSize, showExportError]);
 
-  // ── MusicXML → ChordPro ──
-  const generateChordPro = useCallback(async () => {
-    if (!loadedXmlText) { showExportError('Load a MusicXML file before generating ChordPro.'); return; }
-    try {
-      const options = buildChordProOptionsFromUI(chordProUi);
-      const result = await convertMusicXmlToChordPro({ filename: loadedFilename, xmlText: loadedXmlText }, options);
-      setChordProText(result.chordPro);
-      setChordProWarnings(result.warnings);
-      setChordProDiagnostics(result.diagnostics);
-      if (result.error) { showExportError(`ChordPro generated with issues: ${result.error}`); return; }
-      showExportSuccess('ChordPro generated.');
-    } catch (error) {
-      showExportError(`ChordPro conversion failed: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }, [chordProUi, loadedFilename, loadedXmlText, showExportError, showExportSuccess]);
-
-  const generateCsmpnFakeBook = useCallback(async () => {
-    if (!loadedXmlText) { showExportError('Load a MusicXML file before generating CSMPN Fake Book.'); return; }
-    try {
-      const options = {
-        ...buildChordProOptionsFromUI(chordProUi),
-        formatMode: 'fakebook' as const,
-      };
-      const result = await convertMusicXmlToChordPro({ filename: loadedFilename, xmlText: loadedXmlText }, options);
-      const tempo = parseTempoFromMusicXml(loadedXmlText);
-      const fallbackTitle = getBaseFilename(loadedFilename);
-      const csmpn = buildCsmpnFakeBookSource(result.chordPro, fallbackTitle, tempo);
-      setCsmpnFakeBookText(csmpn);
-      setCsmpnWarnings(result.warnings);
-      if (result.error) { showExportError(`CSMPN Fake Book generated with issues: ${result.error}`); return; }
-      showExportSuccess('CSMPN Fake Book generated.');
-    } catch (error) {
-      showExportError(`CSMPN Fake Book conversion failed: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }, [chordProUi, loadedFilename, loadedXmlText, showExportError, showExportSuccess]);
-
   // ── Stage Mode opener (chord-free lyric sheet) ──
   // Resolves the current mode to a ChordPro / text source Stage Mode can
   // strip. MusicXML/GP have no ChordPro until we ask the converter for one,
@@ -1777,7 +1762,7 @@ else{window.addEventListener('load',go,{once:true});}
       if (appMode === 'chord-chart' && chartDocument) {
         formats.chordpro = serializeChordProFromDocument(chartDocument, transposeSemitones, chordProUi, transposeEnharmonic).text;
         formats.csmpn = buildCsmpnFromChartDocument(chartDocument, transposeSemitones, title, transposeEnharmonic);
-      } else if (loadedXmlText && (appMode === 'notation' || appMode === 'tablature')) {
+      } else if (loadedXmlText && !gpFileBuffer && appMode !== 'chord-chart') {
         // Cap MusicXML so a large score can't blow the localStorage quota; the
         // lightweight CSMPN/ChordPro always go through.
         if (loadedXmlText.length <= 1_500_000) formats.musicxml = loadedXmlText;
@@ -1786,8 +1771,9 @@ else{window.addEventListener('load',go,{once:true});}
         formats.chordpro = cp.chordPro;
         const fb = await convertMusicXmlToChordPro({ filename: loadedFilename, xmlText: loadedXmlText }, { ...opts, formatMode: 'fakebook' });
         formats.csmpn = buildCsmpnFakeBookSource(fb.chordPro, title, parseTempoFromMusicXml(loadedXmlText));
-      } else if (appMode === 'alphatab' && gpChordProText) {
+      } else if (gpFileBuffer && gpChordProText) {
         formats.chordpro = gpChordProText;
+        formats.csmpn = buildCsmpnFromChartDocument(parseChordChart(gpChordProText, 'chordpro'), transposeSemitones, title, transposeEnharmonic);
       }
 
       if (!formats.csmpn && !formats.chordpro && !formats.musicxml) {
@@ -1814,7 +1800,7 @@ else{window.addEventListener('load',go,{once:true});}
     } catch (error) {
       showExportError(`Open in Pro failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [appMode, chartDocument, loadedXmlText, gpChordProText, loadedFilename, transposeSemitones, transposeEnharmonic, chordProUi, showExportError, showExportSuccess]);
+  }, [appMode, chartDocument, loadedXmlText, gpFileBuffer, gpChordProText, loadedFilename, transposeSemitones, transposeEnharmonic, chordProUi, showExportError, showExportSuccess]);
 
   // ── Link a recording in Tab Translator Pro (reverse handoff `ttp:decode:v1`, intent "link") ──
   // Sends the score file itself (the Guitar Pro bytes, or the untransposed MusicXML) to Tab Translator
@@ -1864,30 +1850,6 @@ else{window.addEventListener('load',go,{once:true});}
       showExportError(`Copy failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }, [showExportError, showExportSuccess]);
-
-  const downloadChordProText = useCallback((text: string, filename: string) => {
-    if (!text) { showExportError('Nothing to download.'); return; }
-    try {
-      triggerBlobDownload(new Blob([text], { type: 'text/plain;charset=utf-8' }), filename);
-      showExportSuccess('Downloaded .pro file.');
-    } catch (error) {
-      showExportError(`ChordPro download failed: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }, [showExportError, showExportSuccess]);
-
-  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
-
-  const shareText = useCallback(async (text: string, filename: string) => {
-    if (!text) { showExportError('Nothing to share.'); return; }
-    if (!canShare) { showExportError('Share is not supported in this browser.'); return; }
-    try {
-      const file = new File([text], filename, { type: 'text/plain' });
-      await navigator.share({ files: [file], title: filename });
-      showExportSuccess('Shared.');
-    } catch (error) {
-      showExportError(`Share failed: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }, [canShare, showExportError, showExportSuccess]);
 
   const canSharePdf = typeof navigator !== 'undefined' &&
     typeof navigator.share === 'function' &&
@@ -2005,30 +1967,6 @@ else{window.addEventListener('load',go,{once:true});}
     return serializeChordProFromDocument(chartDocument, transposeSemitones, chordProUi, transposeEnharmonic);
   }, [chartDocument, transposeSemitones, chordProUi, transposeEnharmonic]);
 
-  const generateChartCsmpn = useCallback(() => {
-    if (!chartDocument) {
-      showExportError('Load a chord chart file before generating CSMPN Fake Book.');
-      return;
-    }
-    const csmpn = buildCsmpnFromChartDocument(chartDocument, transposeSemitones, getBaseFilename(loadedFilename), transposeEnharmonic);
-    setCsmpnFakeBookText(csmpn);
-    setCsmpnWarnings([]);
-    showExportSuccess('CSMPN Fake Book generated.');
-  }, [chartDocument, transposeSemitones, transposeEnharmonic, loadedFilename, showExportError, showExportSuccess]);
-
-  const generateChartChordPro = useCallback(() => {
-    if (!chartDocument) {
-      showExportError('Load a chord chart file before generating ChordPro.');
-      return;
-    }
-    setChartChordProText(chartExportPreview.text);
-    setChartChordProWarnings(chartExportPreview.warnings);
-    const csmpn = buildCsmpnFromChartDocument(chartDocument, transposeSemitones, getBaseFilename(loadedFilename), transposeEnharmonic);
-    setCsmpnFakeBookText(csmpn);
-    setCsmpnWarnings([]);
-    showExportSuccess('ChordPro generated.');
-  }, [chartDocument, chartExportPreview, transposeSemitones, transposeEnharmonic, loadedFilename, showExportError, showExportSuccess]);
-
   useEffect(() => {
     if (!chartDocument) return;
     setChartChordProText(chartExportPreview.text);
@@ -2078,987 +2016,737 @@ else{window.addEventListener('load',go,{once:true});}
     setGpKeyRoot(GP_KEY_ROOTS[keySig] ?? null);
   }, [alphaTabSettings.partIndex]);
 
+  // ─── Shell (FAMILY-DESIGN.md): places, Share sheet, Chart settings, playback ───
+
+  const place: PlaceId = currentPlace(appMode, wantsOpen);
+  // A newly loaded file always lands on its chart.
+  useEffect(() => { setWantsOpen(false); setShareOpen(false); setSettingsOpen(false); }, [loadedFilename]);
+  // One spelling choice: the toolbar's sharps/flats also spells the chord text exports.
+  useEffect(() => {
+    setChordProUi((p) => (p.enharmonicStyle === transposeEnharmonic ? p : { ...p, enharmonicStyle: transposeEnharmonic }));
+  }, [transposeEnharmonic]);
+
+  const chartMode = appMode === 'empty' ? null : appMode;
+  // Only real MusicXML counts (an OpenLyrics or other XML file has no score to export).
+  const hasXml = Boolean(loadedXmlText) && !gpFileBuffer && diagnostics?.isMusicXml !== false;
+  const hasGp = Boolean(gpFileBuffer);
+  const hasChart = appMode === 'chord-chart' && Boolean(chartDocument);
+  const hasChordText = hasChart || hasXml || (hasGp && Boolean(gpChordProText));
+  const shareGroups = useMemo(
+    () => (chartMode ? buildShareGroups({ mode: chartMode, hasXml, hasGp, hasChart, hasChordText }) : []),
+    [chartMode, hasXml, hasGp, hasChart, hasChordText],
+  );
+  const settingsGroups = useMemo(
+    () => (chartMode ? settingsGroupsFor(chartMode, hasChordText) : []),
+    [chartMode, hasChordText],
+  );
+
+  /** ChordPro + CSMPN for whatever is loaded (transposed, with the current text-export settings). */
+  const buildChordTexts = useCallback(async (): Promise<{ chordpro: string; csmpn: string; warnings: string[] }> => {
+    const title = getBaseFilename(loadedFilename) || 'Untitled';
+    if (appMode === 'chord-chart' && chartDocument) {
+      return {
+        chordpro: chartExportPreview.text,
+        csmpn: buildCsmpnFromChartDocument(chartDocument, transposeSemitones, title, transposeEnharmonic),
+        warnings: chartExportPreview.warnings,
+      };
+    }
+    if (loadedXmlText && !gpFileBuffer) {
+      const opts = buildChordProOptionsFromUI(chordProUi);
+      const cp = await convertMusicXmlToChordPro({ filename: loadedFilename, xmlText: loadedXmlText }, opts);
+      const fb = await convertMusicXmlToChordPro({ filename: loadedFilename, xmlText: loadedXmlText }, { ...opts, formatMode: 'fakebook' });
+      return {
+        chordpro: cp.chordPro,
+        csmpn: buildCsmpnFakeBookSource(fb.chordPro, title, parseTempoFromMusicXml(loadedXmlText)),
+        warnings: cp.warnings,
+      };
+    }
+    if (gpChordProText) {
+      return {
+        chordpro: gpChordProText,
+        csmpn: buildCsmpnFromChartDocument(parseChordChart(gpChordProText, 'chordpro'), transposeSemitones, title, transposeEnharmonic),
+        warnings: gpChordProWarnings,
+      };
+    }
+    return { chordpro: '', csmpn: '', warnings: [] };
+  }, [appMode, chartDocument, chartExportPreview, loadedXmlText, gpFileBuffer, gpChordProText, gpChordProWarnings,
+      chordProUi, loadedFilename, transposeSemitones, transposeEnharmonic]);
+
+  /** The AlphaTab Score for MIDI / Guitar Pro / AlphaTex: the one on screen, else parsed from the file. */
+  const scoreForExport = useCallback(() => {
+    const live = appMode === 'alphatab' ? alphaTabApiRef.current?.score : null;
+    if (live) return live;
+    if (gpFileBuffer) return loadScoreFromBytes(new Uint8Array(gpFileBuffer));
+    if (loadedXmlText) return loadScoreFromMusicXml(loadedXmlText);
+    throw new Error('Load a MusicXML or Guitar Pro score first.');
+  }, [appMode, gpFileBuffer, loadedXmlText]);
+
+  const downloadBytes = useCallback((bytes: Uint8Array, type: string, filename: string, done: string) => {
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    triggerBlobDownload(new Blob([copy.buffer], { type }), filename);
+    showExportSuccess(done);
+  }, [showExportSuccess]);
+
+  const runShare = useCallback(async (id: ShareRowId) => {
+    setShareOpen(false);
+    try {
+      switch (id) {
+        case 'pro': await openInPro(); return;
+        case 'link': linkInTabTranslator(); return;
+        case 'stage': await openStageMode(); return;
+        case 'print':
+          if (appMode === 'chord-chart') printChordChart();
+          else if (appMode === 'notation') printScore();
+          else if (appMode === 'alphatab') printAlphaTab();
+          else await exportTabPdf();
+          return;
+        case 'pdf':
+          if (appMode === 'chord-chart') await exportChordChartPdf();
+          else if (appMode === 'notation') await exportPdf();
+          else if (appMode === 'alphatab') await exportAlphaTabPdf();
+          else await exportTabPdf();
+          return;
+        case 'image':
+          if (appMode === 'notation') await exportPng();
+          else if (appMode === 'alphatab') await exportAlphaTabPng();
+          else await exportTabPng();
+          return;
+        case 'svg':
+          if (appMode === 'notation') exportSvg();
+          else if (appMode === 'alphatab') exportAlphaTabSvg();
+          else exportTabSvg();
+          return;
+        case 'vectorPdf': await exportVectorPdf(); return;
+        case 'diagnostics': downloadDiagnostics(); return;
+        case 'musicxml': downloadXml(); return;
+        case 'midi': {
+          const score = scoreForExport();
+          downloadBytes(scoreToMidiBytes(score), 'audio/midi', `${baseName || 'score'}.mid`, 'Downloaded MIDI.');
+          return;
+        }
+        case 'gp': {
+          const score = scoreForExport();
+          downloadBytes(scoreToGpBytes(score), 'application/octet-stream', `${baseName || 'score'}.gp`, 'Downloaded Guitar Pro file.');
+          return;
+        }
+        case 'alphatex': {
+          const text = scoreToAlphaTex(scoreForExport());
+          triggerBlobDownload(new Blob([text], { type: 'text/plain;charset=utf-8' }), `${baseName || 'score'}.alphatex`);
+          showExportSuccess('Downloaded AlphaTex.');
+          return;
+        }
+        case 'copy':
+        case 'chordpro':
+        case 'csmpn': {
+          const texts = await buildChordTexts();
+          const text = id === 'csmpn' ? texts.csmpn : texts.chordpro;
+          if (!text.trim()) { showExportError('No chords found to export.'); return; }
+          if (id === 'copy') { await copyChordPro(text); return; }
+          const filename = id === 'csmpn' ? `${baseName || 'chart'}.csmpn.txt` : deriveProFilename(loadedFilename);
+          triggerBlobDownload(new Blob([text], { type: 'text/plain;charset=utf-8' }), filename);
+          showExportSuccess(texts.warnings.length
+            ? `Downloaded ${filename} — ${texts.warnings.length} note${texts.warnings.length === 1 ? '' : 's'}: ${texts.warnings[0]}`
+            : `Downloaded ${filename}.`);
+          return;
+        }
+      }
+    } catch (error) {
+      showExportError(`Share failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }, [appMode, openInPro, linkInTabTranslator, openStageMode, printChordChart, printScore, printAlphaTab, exportTabPdf,
+      exportChordChartPdf, exportPdf, exportAlphaTabPdf, exportPng, exportAlphaTabPng, exportTabPng, exportSvg,
+      exportAlphaTabSvg, exportTabSvg, exportVectorPdf, downloadDiagnostics, downloadXml, scoreForExport, downloadBytes,
+      baseName, buildChordTexts, copyChordPro, loadedFilename, showExportError, showExportSuccess]);
+
+  // ── Playback (AlphaTab's own synth; switched on at the first ▶) ──
+  const formatClock = (ms: number) => {
+    const t = Math.max(0, Math.floor(ms / 1000));
+    return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  };
+  // iOS: Safari's default audio session is muted by the ring/silent switch. Every output player in the
+  // family claims "playback" while it sounds and gives the previous type back afterwards.
+  const audioSessionRef = useRef<string | null>(null);
+  const claimAudioSession = useCallback(() => {
+    const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+    if (!session || audioSessionRef.current !== null) return;
+    audioSessionRef.current = session.type;
+    try { session.type = 'playback'; } catch { audioSessionRef.current = null; }
+  }, []);
+  const releaseAudioSession = useCallback(() => {
+    const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+    if (!session || audioSessionRef.current === null) return;
+    try { session.type = audioSessionRef.current; } catch { /* ignore */ }
+    audioSessionRef.current = null;
+  }, []);
+  const onAlphaTabApiReady = useCallback((api: alphaTabNS.AlphaTabApi) => {
+    alphaTabApiRef.current = api;
+    if (!api.settings.player.enablePlayer) return;
+    const onReady = () => {
+      if (pendingPlayRef.current) { pendingPlayRef.current = false; api.play(); }
+      else setPlayerState('stopped');
+    };
+    api.playerReady.on(onReady);
+    // The sound font can finish loading before the first render does.
+    if (api.isReadyForPlayback) onReady();
+    api.playerStateChanged.on((e) => {
+      setPlayerState((e as { state: number }).state === 1 ? 'playing' : 'paused');
+    });
+    api.playerFinished.on(() => { setPlayerState('stopped'); releaseAudioSession(); });
+    api.playerPositionChanged.on((e) => {
+      const ev = e as { currentTime: number; endTime: number };
+      setPlayerTime(`${formatClock(ev.currentTime)} / ${formatClock(ev.endTime)}`);
+    });
+  }, [releaseAudioSession]);
+  const togglePlay = useCallback(() => {
+    claimAudioSession();
+    const api = alphaTabApiRef.current;
+    if (!alphaTabSettings.enablePlayer || !api || !api.settings.player.enablePlayer) {
+      pendingPlayRef.current = true;
+      setPlayerState('loading');
+      setAlphaTabSettings((s) => ({ ...s, enablePlayer: true }));
+      return;
+    }
+    api.playPause();
+  }, [alphaTabSettings.enablePlayer, claimAudioSession]);
+  const stopPlay = useCallback(() => {
+    alphaTabApiRef.current?.stop();
+    setPlayerState('stopped');
+    setPlayerTime('');
+    releaseAudioSession();
+  }, [releaseAudioSession]);
+  useEffect(() => {
+    if (appMode !== 'alphatab') { alphaTabApiRef.current?.stop?.(); setPlayerState('stopped'); setPlayerTime(''); releaseAudioSession(); }
+  }, [appMode, releaseAudioSession]);
+  useEffect(() => { alphaTabApiRef.current = null; setPlayerState('stopped'); setPlayerTime(''); releaseAudioSession(); }, [loadedFilename, releaseAudioSession]);
+
   // ─── Render ───────────────────────────────────────────────────────────────
 
-  const canExportNotation = appMode === 'notation' && Boolean(loadedXmlText);
-  const canExportTab = appMode === 'tablature' && Boolean(tabScoreData?.measures.length);
-  const canExportAlphaTab = appMode === 'alphatab' && Boolean(loadedXmlText || gpFileBuffer);
+  const viewTabs: { id: 'notation' | 'tablature' | 'alphatab'; label: string }[] = [
+    { id: 'notation', label: 'Notation' },
+    { id: 'tablature', label: 'Tab' },
+    { id: 'alphatab', label: 'Notation + tab' },
+  ];
+  const showViewTabs = !gpFileBuffer && (appMode === 'notation' || appMode === 'tablature' || appMode === 'alphatab');
+  const chartTitle = chartDocument?.title || getBaseFilename(loadedFilename) || 'Untitled';
 
   return (
-    <div className="app-shell">
-      {/* ── Top bar ── */}
-      <header className="top-bar">
-        {/* ── Left zone: upload + mode + view controls ── */}
-        <div className="top-bar__start">
-          <label className="upload-btn">
-            ♪ Open
-            <input type="file" accept={FILE_INPUT_ACCEPT} onChange={onFileInput} />
-          </label>
+    <div className={`app-shell app-shell--places place-${place}`}>
+      <PlacesNav
+        current={place}
+        chartReady={appMode !== 'empty'}
+        onGo={(p) => setWantsOpen(p === 'open')}
+      />
 
-          {appMode === 'empty' && (
-            <span className="hint">Drop a file or click Open</span>
-          )}
-
-          {loadedFilename && appMode !== 'empty' && (
-            <span className="filename-chip" title={loadedFilename}>{loadedFilename}</span>
-          )}
-
-          {/* ── Mode badge + view controls for notation/tab/alphatab ── */}
-          {appMode === 'notation' && (
-            <>
-              <div className="view-controls">
-                <button type="button" className="btn-view btn-view--active">Notation</button>
-                <button type="button" className="btn-view" onClick={() => setAppMode('tablature')}>Tab</button>
-                <button type="button" className="btn-view" onClick={() => setAppMode('alphatab')}>AlphaTab</button>
-              </div>
-              <button type="button" className="btn-sm" onClick={() => adjustZoom(-0.1)} title="Zoom out">−</button>
-              <button type="button" className="btn-sm" onClick={() => adjustZoom(0.1)} title="Zoom in">+</button>
-              <button type="button" className="btn-sm" onClick={fitWidth}>Fit</button>
-            </>
-          )}
-
-          {appMode === 'tablature' && (
-            <div className="view-controls">
-              <button type="button" className="btn-view" onClick={() => setAppMode('notation')}>Notation</button>
-              <button type="button" className="btn-view btn-view--active">Tab</button>
-              <button type="button" className="btn-view" onClick={() => setAppMode('alphatab')}>AlphaTab</button>
-            </div>
-          )}
-
-          {appMode === 'alphatab' && (
-            <>
-              <span className="mode-badge mode-badge--alphatab">
-                {gpFileBuffer ? `GP ${gpVersion}` : 'AlphaTab'}
-              </span>
-              {!gpFileBuffer && (
-                <div className="view-controls">
-                  <button type="button" className="btn-view" onClick={() => setAppMode('notation')}>Notation</button>
-                  <button type="button" className="btn-view" onClick={() => setAppMode('tablature')}>Tab</button>
-                  <button type="button" className="btn-view btn-view--active">AlphaTab</button>
-                </div>
-              )}
-              <button type="button" className="btn-sm" onClick={() => adjustAlphaTabZoom(-0.1)} title="Zoom out">−</button>
-              <button type="button" className="btn-sm" onClick={() => adjustAlphaTabZoom(0.1)} title="Zoom in">+</button>
-              <button type="button" className="btn-sm" onClick={() => setAlphaTabFullscreen((f) => !f)}>
-                {alphaTabFullscreen ? '⊠ Exit' : '⊡ Full'}
-              </button>
-            </>
-          )}
-
-          {appMode === 'chord-chart' && (
-            <span className="mode-badge mode-badge--chart">Chord Chart · {detectedFormatLabel}</span>
-          )}
-        </div>
-
-        {/* ── Right zone: transpose + utility actions ── */}
-        <div className="top-bar__end">
-          {appMode !== 'empty' && (
-            <div className="transpose-row transpose-row--topbar">
-              <span className="transpose-label">Transpose</span>
-              <button type="button" className="btn-sm" onClick={() => adjustTranspose(-1)} disabled={transposeSemitones <= -12}>−</button>
-              <span className="transpose-value">
-                {displayTranspose > 0 ? `+${displayTranspose}` : displayTranspose}
-              </span>
-              <button type="button" className="btn-sm" onClick={() => adjustTranspose(1)} disabled={transposeSemitones >= 12}>+</button>
-              <button type="button" className="btn-sm" onClick={() => setTransposeSemitones(0)} disabled={transposeSemitones === 0}>
-                Reset
-              </button>
-              <select
-                className="transpose-enharmonic"
-                value={transposeEnharmonic}
-                onChange={(e) => setTransposeEnharmonic(e.target.value as EnharmonicPreference)}
-                aria-label="Enharmonic spelling"
-              >
-                <option value="auto">Auto (♭/♯)</option>
-                <option value="flats">Flats (♭)</option>
-                <option value="sharps">Sharps (♯)</option>
-              </select>
-              {transposeKeyDisplay && (
-                <span className="transpose-meta">{transposeKeyDisplay}</span>
-              )}
-            </div>
-          )}
-
-          {appMode !== 'empty' && (
-            <button type="button" className="btn-sm btn-danger" onClick={clearAll}>✕ Clear</button>
-          )}
-          {appMode !== 'empty' && (
-            <button
-              type="button"
-              className="sidebar-toggle-btn btn-sm"
-              onClick={() => setSidebarOpen((o) => !o)}
-              aria-expanded={sidebarOpen}
+      <div className="app-main">
+        {/* ── Open ── */}
+        {place === 'open' && (
+          <section className="open-place" aria-labelledby="open-title">
+            <h1 id="open-title" className="open-place__title">Open a score or a chart</h1>
+            <label
+              className={`open-drop ${isDragging ? 'dragging' : ''}`}
+              onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={onDrop}
             >
-              {sidebarOpen ? 'Hide ▲' : '⚙ Settings'}
-            </button>
-          )}
-        </div>
-      </header>
-
-      {/* ── Error banners ── */}
-      {loadedXmlText && diagnostics && !diagnostics.isValidXml && (
-        <div className="error-banner">XML parse error: {diagnostics.parseError ?? 'Invalid XML'}</div>
-      )}
-      {renderError && <div className="error-banner">{renderError}</div>}
-      {transposeWarnings.length > 0 && (
-        <div className="warning-block">
-          <strong>Transpose warnings:</strong>
-          <ul>
-            {transposeWarnings.map((warning, index) => <li key={`transpose-warning-${index}`}>{warning}</li>)}
-          </ul>
-        </div>
-      )}
-
-      {/* ── Content area ── */}
-      <main className="content-grid">
-
-        {/* ── Left: score viewport, tab view, or chord chart ── */}
-        {appMode === 'chord-chart' ? (
-          <section
-            ref={chartRef}
-            className={`chord-chart-viewport ${isDragging ? 'dragging' : ''}`}
-            onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={onDrop}
-          >
-            {chartDocument && (
-              <ChordChart document={chartDocument} transposeSteps={transposeSemitones} enharmonicPreference={transposeEnharmonic} twoColumn={chartTwoColumn} fontSize={chartFontSize} />
-            )}
-          </section>
-        ) : appMode === 'tablature' ? (
-          <section
-            className={`score-viewport ${isDragging ? 'dragging' : ''}`}
-            onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={onDrop}
-          >
-            {tabRenderError && (
-              <div className="error-banner">Tab render error: {tabRenderError}</div>
-            )}
-            {tabScoreData && (
-              <VexFlowTabRenderer
-                scoreData={tabScoreData}
-                tuning={tabTuning}
-                fontSize={tabFontSize}
-                measuresPerRow={tabMeasuresPerRow}
-                onRenderError={(e) => setTabRenderError(e)}
-              />
-            )}
-          </section>
-        ) : appMode === 'alphatab' ? (
-          <section
-            className={`score-viewport alphatab-viewport${alphaTabFullscreen ? ' alphatab-viewport--fullscreen' : ''} ${isDragging ? 'dragging' : ''}`}
-            onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={onDrop}
-          >
-            {alphaTabFullscreen && (
-              <button
-                type="button"
-                className="alphatab-fullscreen-close"
-                onClick={() => setAlphaTabFullscreen(false)}
-                aria-label="Exit full screen"
-              >
-                ✕
+              <Icon name="open" size={36} />
+              <span className="open-drop__title">Choose a file or drop it here</span>
+              <span className="open-drop__hint">Guitar Pro, Power Tab, MusicXML, ChordPro or a chord chart. The type is read from the file itself.</span>
+              <input type="file" accept={FILE_INPUT_ACCEPT} onChange={onFileInput} />
+            </label>
+            {appMode !== 'empty' && (
+              <button type="button" className="btn-quiet open-place__back" onClick={() => setWantsOpen(false)}>
+                Back to {chartTitle}
               </button>
             )}
-            {alphaTabRenderError && (
-              <div className="error-banner">AlphaTab error: {alphaTabRenderError}</div>
-            )}
-            {(loadedXmlText || gpFileBuffer) && (
-              <AlphaTabRenderer
-                key={gpFileBuffer ? `gp-${loadedFilename}` : `at-${loadedXmlText.slice(0, 40)}`}
-                xmlText={gpFileBuffer ? undefined : loadedXmlText}
-                fileBytes={gpFileBytes}
-                uiSettings={alphaTabSettings}
-                onScoreLoaded={gpFileBuffer ? handleGpScoreLoaded : undefined}
-                onError={setAlphaTabRenderError}
-              />
-            )}
-          </section>
-        ) : (
-          <section
-            className={`score-viewport ${isDragging ? 'dragging' : ''}`}
-            onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={onDrop}
-          >
-            {appMode === 'empty' && (
-              <div className="empty-state">
-                <div className="empty-state__icon">♬</div>
-                <h2 className="empty-state__title">Open a Music File</h2>
-                <p className="empty-state__subtitle">Drag &amp; drop onto this area, or click <strong>♪ Open</strong> above</p>
-                <div className="empty-state__formats">
-                  <span>MusicXML</span>
-                  <span>.mxl</span>
-                  <span>.gp3</span>
-                  <span>.gp4</span>
-                  <span>.gp5</span>
-                  <span>.gpx</span>
-                  <span>ChordPro</span>
-                  <span>.cho</span>
-                  <span>.pro</span>
-                  <span>.txt</span>
-                </div>
+            <details className="open-place__more">
+              <summary>How it works</summary>
+              <p>
+                Guitar Pro 3–8 and GPX, Power Tab, MusicXML and MXL, ChordPro (.cho, .pro, .crd), Ultimate Guitar text,
+                chords over words, and digital tab PDFs. Each file is drawn as notation, tab or a chord chart; Share sends
+                it on as a fake book to Chord Sheet Maker Pro, or as Guitar Pro, MIDI, MusicXML or ChordPro.
+              </p>
+            </details>
+            <details className="open-place__more">
+              <summary>Scanned sheet music (needs the notation reader server)</summary>
+              <div className="panel-section">
+                <OmrImportPanel
+                  accept={OMR_FILE_INPUT_ACCEPT}
+                  file={omrFile}
+                  mode={omrMode}
+                  isSubmitting={omrSubmissionInFlight}
+                  validationMessage={omrValidationMessage}
+                  uiError={omrUiError}
+                  jobId={omrJobId}
+                  jobStatus={omrJobStatus}
+                  progressMessage={omrProgressMessage}
+                  summary={omrSummary}
+                  logs={omrLogs}
+                  artifacts={omrArtifacts}
+                  failure={omrFailure}
+                  onModeChange={setOmrMode}
+                  onFileInput={onOmrFileInput}
+                  onDrop={onOmrDrop}
+                  onSubmit={() => void submitOmrJob()}
+                  resolveUrl={resolveOmrUrl}
+                  onCopySummary={async () => {
+                    if (!omrSummary) return;
+                    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                      await navigator.clipboard.writeText(JSON.stringify(omrSummary, null, 2));
+                      showExportSuccess('Copied OMR summary JSON.');
+                      return;
+                    }
+                    showExportError('Clipboard not supported in this browser.');
+                  }}
+                  hasInlineMusicXml={Boolean(omrInlineMusicXml)}
+                  onDownloadInlineMusicXml={() => {
+                    if (!omrInlineMusicXml) {
+                      showExportError('No inline MusicXML found to download.');
+                      return;
+                    }
+                    triggerBlobDownload(new Blob([omrInlineMusicXml], { type: 'application/xml;charset=utf-8' }), `${getBaseFilename(loadedFilename)}.omr.musicxml`);
+                    showExportSuccess('Downloaded OMR-generated MusicXML.');
+                  }}
+                />
               </div>
-            )}
-            <div ref={containerRef} className="score-container" />
+            </details>
           </section>
         )}
 
-        {/* ── Right: side panel ── */}
-        <aside className={`side-panel${sidebarOpen ? ' side-panel--open' : ''}`}>
-          {appMode !== 'alphatab' && <div className="panel-section"><OmrImportPanel
-            accept={OMR_FILE_INPUT_ACCEPT}
-            file={omrFile}
-            mode={omrMode}
-            isSubmitting={omrSubmissionInFlight}
-            validationMessage={omrValidationMessage}
-            uiError={omrUiError}
-            jobId={omrJobId}
-            jobStatus={omrJobStatus}
-            progressMessage={omrProgressMessage}
-            summary={omrSummary}
-            logs={omrLogs}
-            artifacts={omrArtifacts}
-            failure={omrFailure}
-            onModeChange={setOmrMode}
-            onFileInput={onOmrFileInput}
-            onDrop={onOmrDrop}
-            onSubmit={() => void submitOmrJob()}
-            resolveUrl={resolveOmrUrl}
-            onCopySummary={async () => {
-              if (!omrSummary) return;
-              if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-                await navigator.clipboard.writeText(JSON.stringify(omrSummary, null, 2));
-                showExportSuccess('Copied OMR summary JSON.');
-                return;
-              }
-              showExportError('Clipboard not supported in this browser.');
-            }}
-            hasInlineMusicXml={Boolean(omrInlineMusicXml)}
-            onDownloadInlineMusicXml={() => {
-              if (!omrInlineMusicXml) {
-                showExportError('No inline MusicXML found to download.');
-                return;
-              }
-              triggerBlobDownload(new Blob([omrInlineMusicXml], { type: 'application/xml;charset=utf-8' }), `${getBaseFilename(loadedFilename)}.omr.musicxml`);
-              showExportSuccess('Downloaded OMR-generated MusicXML.');
-            }}
-          /></div>}
-
-          {/* ── Chord-chart mode panel ── */}
-          {appMode === 'chord-chart' && chartDocument && (
-            <>
-              <div className="panel-section">
-                <h2 className="section-label" style={{ marginBottom: '0.6rem' }}>Chart Info</h2>
-                <ul>
-                  <li><strong>File:</strong> {loadedFilename}</li>
-                  <li><strong>Format:</strong> {detectedFormatLabel}</li>
-                  {chartDocument.title && <li><strong>Title:</strong> {chartDocument.title}</li>}
-                  {chartDocument.artist && <li><strong>Artist:</strong> {chartDocument.artist}</li>}
-                  {chartDocument.key && <li><strong>Key:</strong> {chartDocument.key}</li>}
-                  {chartDocument.capo && <li><strong>Capo:</strong> {chartDocument.capo}</li>}
-                  <li><strong>Sections:</strong> {chartDocument.sections.length}</li>
-                </ul>
+        {/* ── Chart (kept mounted on Open so the score isn't redrawn) ── */}
+        <div className="chart-place" hidden={place !== 'chart'}>
+          <header className="top-bar" role="toolbar" aria-label="Chart">
+            <div className="top-bar__start">
+              <div className="chart-heading">
+                <span className="chart-heading__title" title={loadedFilename}>{chartTitle}</span>
+                <span className="chart-heading__meta">
+                  {appMode === 'chord-chart' ? `Chord chart · ${detectedFormatLabel}` : gpFileBuffer ? `Guitar Pro ${gpVersion}` : isMxl ? 'MusicXML (MXL)' : 'MusicXML'}
+                  {transposeKeyDisplay ? ` · ${transposeKeyDisplay}` : ''}
+                </span>
               </div>
 
-              {/* ── Song Analytics (USM) ── */}
-              {songModel && (
-                <div className="panel-section">
-                  <h2 className="section-label" style={{ marginBottom: '0.6rem' }}>Song Analytics</h2>
-                  <SongAnalyticsPanel model={songModel} />
+              {showViewTabs && (
+                <div className="view-controls" role="tablist" aria-label="View">
+                  {viewTabs.map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={appMode === v.id}
+                      className={`btn-view${appMode === v.id ? ' btn-view--active' : ''}`}
+                      onClick={() => setAppMode(v.id)}
+                    >
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {gpFileBuffer && appMode === 'alphatab' && gpChordProText && (
+                <button type="button" className="btn-quiet" onClick={loadGpAsChordChart}>Chords only</button>
+              )}
+
+              {(appMode === 'notation' || appMode === 'alphatab') && (
+                <div className="zoom-controls">
+                  <button type="button" className="icon-btn" aria-label="Zoom out"
+                    onClick={() => (appMode === 'notation' ? adjustZoom(-0.1) : adjustAlphaTabZoom(-0.1))}>
+                    <Icon name="zoomOut" />
+                  </button>
+                  <button type="button" className="icon-btn" aria-label="Zoom in"
+                    onClick={() => (appMode === 'notation' ? adjustZoom(0.1) : adjustAlphaTabZoom(0.1))}>
+                    <Icon name="zoomIn" />
+                  </button>
+                  {appMode === 'notation' && <button type="button" className="btn-quiet" onClick={fitWidth}>Fit</button>}
+                  {appMode === 'alphatab' && (
+                    <button type="button" className="icon-btn" aria-label={alphaTabFullscreen ? 'Exit full screen' : 'Full screen'}
+                      aria-pressed={alphaTabFullscreen} onClick={() => setAlphaTabFullscreen((f) => !f)}>
+                      <Icon name="expand" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="top-bar__end">
+              {appMode === 'alphatab' && (
+                <div className="transport" aria-label="Playback">
+                  <button type="button" className="transport__btn"
+                    aria-label={playerState === 'playing' ? 'Pause' : 'Play'}
+                    onClick={togglePlay} disabled={playerState === 'loading'}>
+                    <Icon name={playerState === 'playing' ? 'pause' : 'play'} />
+                  </button>
+                  <button type="button" className="transport__btn" aria-label="Stop" onClick={stopPlay}
+                    disabled={playerState === 'stopped' || playerState === 'loading'}>
+                    <Icon name="stop" />
+                  </button>
+                  <span className="transport__time" aria-live="off">
+                    {playerState === 'loading' ? 'Loading sounds…' : playerTime || '0:00'}
+                  </span>
                 </div>
               )}
 
-              <div className="panel-section">
-                <h2 className="section-label" style={{ marginBottom: '0.6rem' }}>Print / Export</h2>
-                <label className="export-label" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.5rem' }}>
-                  <input
-                    type="checkbox"
-                    checked={chartTwoColumn}
-                    onChange={(e) => setChartTwoColumn(e.target.checked)}
-                  />
-                  2-column layout
-                </label>
-                <label className="export-label" htmlFor="chart-font-size" style={{ marginBottom: '0.2rem' }}>
-                  Font Size: {chartFontSize}%
-                </label>
-                <input
-                  id="chart-font-size"
-                  type="range"
-                  min={70}
-                  max={140}
-                  step={5}
-                  value={chartFontSize}
-                  onChange={(e) => setChartFontSize(Number(e.target.value))}
-                  style={{ width: '100%', marginBottom: '0.6rem' }}
-                />
-                <label className="export-label" htmlFor="chart-pdf-size">Page Size</label>
-                <select
-                  id="chart-pdf-size"
-                  value={pdfPageSize}
-                  onChange={(e) => setPdfPageSize(e.target.value as PdfPageSize)}
-                  style={{ marginBottom: '0.6rem' }}
-                >
-                  <option value="letter">Letter (Portrait)</option>
-                  <option value="a4">A4 (Portrait)</option>
-                </select>
-                <div className="export-actions">
-                  <button type="button" className="btn-primary" onClick={printChordChart}>
-                    Print / Save PDF
-                  </button>
-                  <button type="button" onClick={() => void exportChordChartPdf()}>
-                    Generate PDF
-                  </button>
-                  <button type="button" className="btn-stage" onClick={() => void openStageMode()}>
-                    🎤 Stage Mode
-                  </button>
-                </div>
-                <p className="export-hint">Stage Mode strips all chords and renders large, dark-background lyric sheets (PDF / auto-scroll HTML / batch ZIP) for live performance.</p>
-                {pdfBlobUrl && pdfFilename && (
-                  <div className="pdf-ready-box">
-                    <a href={pdfBlobUrl} download={pdfFilename} className="btn-primary">
-                      Open PDF
-                    </a>
-                  </div>
-                )}
-                <p className="export-hint">Print uses browser dialog — choose "Save as PDF" for a file. Generate PDF produces a rasterized PDF directly.</p>
-              </div>
-
-              <div className="panel-section">
-              <h2 className="section-label" style={{ marginBottom: '0.6rem' }}>ChordPro Export</h2>
-              <div className="chordpro-options-grid">
-                <label className="export-label" htmlFor="chart-chordpro-bars">Bars per line</label>
-                <input
-                  id="chart-chordpro-bars" type="number" min={1} max={16}
-                  value={chordProUi.barsPerLine}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    setChordProUi((p) => ({ ...p, barsPerLine: Number.isFinite(v) ? Math.max(1, Math.min(16, v)) : p.barsPerLine }));
-                  }}
-                />
-                <label className="export-label" htmlFor="chart-chordpro-mode">Mode</label>
-                <select id="chart-chordpro-mode" value={chordProUi.mode}
-                  onChange={(e) => setChordProUi((p) => ({ ...p, mode: e.target.value as ChordProModeUi }))}>
-                  <option value="auto">Auto</option>
-                  <option value="lyrics-inline">Lyrics Inline</option>
-                  <option value="grid-only">Grid Only</option>
-                  <option value="fakebook">Fake Book</option>
-                </select>
-                <label className="export-label" htmlFor="chart-chordpro-brackets">Chord bracket style</label>
-                <select id="chart-chordpro-brackets" value={chordProUi.chordBracketStyle}
-                  onChange={(e) => setChordProUi((p) => ({ ...p, chordBracketStyle: e.target.value as ChordProBracketUi }))}>
-                  <option value="separate">Separate</option>
-                  <option value="combined">Combined</option>
-                </select>
-              </div>
-
-              <div className="chart-actions">
-                <button type="button" className="btn-primary" onClick={generateChartChordPro}>
-                  Generate ChordPro
-                </button>
-                <button type="button" onClick={generateChartCsmpn}>
-                  Generate CSMPN Fake Book
-                </button>
-                <button type="button" onClick={() => void openInPro()}
-                  title="Send this chart (as CSMPN) to Chord Sheet Maker Pro for fake-book finishing & performance.">
-                  Open in Pro ↗
-                </button>
-                <button type="button" onClick={() => void copyChordPro(chartChordProText)}>
-                  Copy ChordPro
-                </button>
-                <button type="button" onClick={() => downloadChordProText(chartChordProText, deriveProFilename(loadedFilename))}>
-                  Download .pro
-                </button>
-                {canShare && (
-                  <button type="button" onClick={() => void shareText(chartChordProText, deriveProFilename(loadedFilename))}>
-                    Share
-                  </button>
-                )}
-              </div>
-
-              <textarea
-                className="chordpro-output"
-                value={chartChordProText}
-                placeholder="Generated ChordPro output will appear here."
-                wrap="off"
-                spellCheck={false}
-                readOnly
-              />
-              {chartChordProWarnings.length > 0 && (
-                <div className="warning-block">
-                  <strong>ChordPro warnings</strong>
-                  <ul>{chartChordProWarnings.map((w) => <li key={w}>{w}</li>)}</ul>
+              {appMode !== 'empty' && (
+                <div className="transpose-row transpose-row--topbar">
+                  <span className="transpose-label">Transpose</span>
+                  <button type="button" className="btn-sm" aria-label="Transpose down" onClick={() => adjustTranspose(-1)} disabled={transposeSemitones <= -12}>−</button>
+                  <span className="transpose-value">
+                    {displayTranspose > 0 ? `+${displayTranspose}` : displayTranspose}
+                  </span>
+                  <button type="button" className="btn-sm" aria-label="Transpose up" onClick={() => adjustTranspose(1)} disabled={transposeSemitones >= 12}>+</button>
+                  {transposeSemitones !== 0 && (
+                    <button type="button" className="icon-btn" aria-label="Reset transpose" onClick={() => setTransposeSemitones(0)}>
+                      <Icon name="reset" size={18} />
+                    </button>
+                  )}
                 </div>
               )}
-              </div>
 
-              <div className="panel-section">
-              <h2 className="section-label" style={{ marginBottom: '0.6rem' }}>CSMPN Source</h2>
-              <div className="export-actions">
-                <button type="button" className="btn-primary" onClick={() => void openInPro()}
-                  title="Send this chart (as CSMPN) to Chord Sheet Maker Pro for fake-book finishing & performance.">
-                  Open in Pro ↗
-                </button>
-                <button type="button" onClick={() => void copyChordPro(csmpnFakeBookText)} disabled={!csmpnFakeBookText}>
-                  Copy CSMPN
-                </button>
-                <button type="button" onClick={() => downloadChordProText(csmpnFakeBookText, `${baseName}.csmpn.txt`)} disabled={!csmpnFakeBookText}>
-                  Download .txt
-                </button>
-                {canShare && (
-                  <button type="button" onClick={() => void shareText(csmpnFakeBookText, `${baseName}.csmpn.txt`)} disabled={!csmpnFakeBookText}>
-                    Share
-                  </button>
-                )}
+              <button type="button" className="icon-btn icon-btn--outline" aria-label="Chart settings" onClick={() => setSettingsOpen(true)}>
+                <Icon name="settings" />
+              </button>
+              <button type="button" className="icon-btn" aria-label="Close this file" onClick={clearAll}>
+                <Icon name="close" />
+              </button>
+              <button type="button" className="btn-primary btn-share" onClick={() => setShareOpen(true)}>
+                <Icon name="share" size={18} />
+                Share
+              </button>
+            </div>
+          </header>
+
+          {/* ── Error banners ── */}
+          {loadedXmlText && diagnostics && !diagnostics.isValidXml && (
+            <div className="error-banner">XML parse error: {diagnostics.parseError ?? 'Invalid XML'}</div>
+          )}
+          {renderError && <div className="error-banner">{renderError}</div>}
+          {transposeWarnings.length > 0 && (
+            <div className="warning-block">
+              <strong>Transpose warnings:</strong>
+              <ul>
+                {transposeWarnings.map((warning, index) => <li key={`transpose-warning-${index}`}>{warning}</li>)}
+              </ul>
+            </div>
+          )}
+          {pdfBlobUrl && (
+            <div className="pdf-ready-box">
+              <p className="pdf-ready-title">PDF ready</p>
+              <div className="pdf-ready-actions">
+                <a href={pdfBlobUrl} target="_blank" rel="noopener noreferrer" className="open-pdf-link">Open PDF</a>
+                <a href={pdfBlobUrl} download={pdfFilename}>Download PDF</a>
+                {canSharePdf && <button type="button" onClick={() => void sharePdf()}>Share PDF</button>}
+                <button type="button" onClick={clearPdfOutput}>Dismiss</button>
               </div>
-              <textarea
-                className="chordpro-output"
-                value={csmpnFakeBookText}
-                placeholder="Generated CSMPN fake-book source will appear here..."
-                wrap="off" spellCheck={false} readOnly
-              />
-              {csmpnWarnings.length > 0 && (
-                <div className="warning-block">
-                  <strong>CSMPN warnings</strong>
-                  <ul>{csmpnWarnings.map((w) => <li key={w}>{w}</li>)}</ul>
-                </div>
-              )}
-              </div>
-            </>
+            </div>
           )}
 
-          {/* ── Notation mode panel ── */}
-          {appMode === 'notation' && (
-            <>
-              <div className="panel-section">
-                <h2 className="section-label" style={{ marginBottom: '0.6rem' }}>Diagnostics</h2>
-                {diagnostics ? (
-                  <ul>
-                    <li><strong>File:</strong> {loadedFilename || 'n/a'}</li>
-                    <li><strong>Root:</strong> {diagnostics.rootName}</li>
-                    <li><strong>Version:</strong> {diagnostics.version}</li>
-                    {!diagnostics.isValidXml && diagnostics.parseError && (
-                      <li><strong>Parse error:</strong> {diagnostics.parseError}</li>
-                    )}
-                    <li><strong>Parts:</strong> {diagnostics.parts}</li>
-                    <li><strong>Measures:</strong> {diagnostics.measures}</li>
-                    <li><strong>Notes:</strong> {diagnostics.notes}</li>
-                    <li><strong>Harmonies:</strong> {diagnostics.harmonies}</li>
-                    <li><strong>Has key:</strong> {diagnostics.hasKey ? 'yes' : 'no'}</li>
-                    <li><strong>Has time:</strong> {diagnostics.hasTime ? 'yes' : 'no'}</li>
-                    <li><strong>Has divisions:</strong> {diagnostics.hasDivisions ? 'yes' : 'no'}</li>
-                    <li><strong>Source type:</strong> {isMxl ? 'MXL archive' : 'XML text'}</li>
-                  </ul>
-                ) : (
-                  <p>No file loaded.</p>
+          {/* ── Content area ── */}
+          <main className="content-grid content-grid--full">
+            {appMode === 'chord-chart' ? (
+              <section
+                ref={chartRef}
+                className={`chord-chart-viewport ${isDragging ? 'dragging' : ''}`}
+                onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={onDrop}
+              >
+                {chartDocument && (
+                  <ChordChart document={chartDocument} transposeSteps={transposeSemitones} enharmonicPreference={transposeEnharmonic} twoColumn={chartTwoColumn} fontSize={chartFontSize} />
                 )}
-                {xmlWarnings.length > 0 && (
-                  <div className="warning-block">
-                    <strong>Warnings</strong>
-                    <ul>{xmlWarnings.map((w) => <li key={w}>{w}</li>)}</ul>
-                  </div>
+              </section>
+            ) : appMode === 'tablature' ? (
+              <section
+                className={`score-viewport ${isDragging ? 'dragging' : ''}`}
+                onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={onDrop}
+              >
+                {tabRenderError && (
+                  <div className="error-banner">Tab render error: {tabRenderError}</div>
                 )}
-              </div>
-
-              <div className="panel-section">
-                <h2 className="section-label" style={{ marginBottom: '0.6rem' }}>ChordPro Export</h2>
-                <div className="chordpro-options-grid">
-                  <label className="export-label" htmlFor="chordpro-bars">Bars per line</label>
-                  <input
-                    id="chordpro-bars" type="number" min={1} max={16}
-                    value={chordProUi.barsPerLine}
-                    onChange={(e) => {
-                      const v = Number(e.target.value);
-                      setChordProUi((p) => ({ ...p, barsPerLine: Number.isFinite(v) ? Math.max(1, Math.min(16, v)) : p.barsPerLine }));
-                    }}
+                {tabScoreData && (
+                  <VexFlowTabRenderer
+                    scoreData={tabScoreData}
+                    tuning={tabTuning}
+                    fontSize={tabFontSize}
+                    measuresPerRow={tabMeasuresPerRow}
+                    onRenderError={(e) => setTabRenderError(e)}
                   />
-                  <label className="export-label" htmlFor="chordpro-mode">Mode</label>
-                  <select id="chordpro-mode" value={chordProUi.mode}
-                    onChange={(e) => setChordProUi((p) => ({ ...p, mode: e.target.value as ChordProModeUi }))}>
-                    <option value="auto">Auto</option>
-                    <option value="lyrics-inline">Lyrics Inline</option>
-                    <option value="grid-only">Grid Only</option>
-                    <option value="fakebook">Fake Book</option>
-                  </select>
-                  <label className="export-label" htmlFor="chordpro-brackets">Chord bracket style</label>
-                  <select id="chordpro-brackets" value={chordProUi.chordBracketStyle}
-                    onChange={(e) => setChordProUi((p) => ({ ...p, chordBracketStyle: e.target.value as ChordProBracketUi }))}>
-                    <option value="separate">Separate</option>
-                    <option value="combined">Combined</option>
-                  </select>
-                  <label className="export-label" htmlFor="chordpro-repeat">Repeat</label>
-                  <select id="chordpro-repeat" value={chordProUi.repeatStrategy}
-                    onChange={(e) => setChordProUi((p) => ({ ...p, repeatStrategy: e.target.value as ChordProRepeatUi }))}>
-                    <option value="none">None</option>
-                    <option value="simple-unroll">Simple Unroll</option>
-                  </select>
-                  <label className="export-label" htmlFor="chordpro-enharmonic">Enharmonic</label>
-                  <select id="chordpro-enharmonic" value={chordProUi.enharmonicStyle}
-                    onChange={(e) => setChordProUi((p) => ({ ...p, enharmonicStyle: e.target.value as ChordProEnharmonicUi }))}>
-                    <option value="auto">Auto (key-based)</option>
-                    <option value="flats">Prefer flats</option>
-                    <option value="sharps">Prefer sharps</option>
-                  </select>
-                  <label className="export-label" style={{ display: 'flex', alignItems: 'center', gap: '0.4em' }}>
-                    <input type="checkbox" checked={chordProUi.jazzSymbols}
-                      onChange={(e) => setChordProUi((p) => ({ ...p, jazzSymbols: e.target.checked }))} />
-                    Jazz symbols (Δ7 ø7 °7)
-                  </label>
-                </div>
-
-                <div className="export-actions">
-                  <button type="button" className="btn-primary" onClick={() => void generateChordPro()} disabled={!canExportNotation}>
-                    Generate ChordPro
-                  </button>
-                  <button type="button" onClick={() => void generateCsmpnFakeBook()} disabled={!canExportNotation}>
-                    Generate CSMPN
-                  </button>
-                  <button type="button" onClick={() => void openInPro()} disabled={!canExportNotation}
-                    title="Send this score (as CSMPN) to Chord Sheet Maker Pro for fake-book finishing & performance.">
-                    Open in Pro ↗
-                  </button>
-                  <button type="button" onClick={linkInTabTranslator} disabled={!pristineXmlText}
-                    title="Have a recording of this song? Tab Translator Pro links it to this score: chords read from the audio with the score as evidence, bars on the recording's tempo, differences listed.">
-                    Link a recording ↗
-                  </button>
-                  <button type="button" onClick={() => void copyChordPro(chordProText)} disabled={!chordProText}>
-                    Copy
-                  </button>
-                  <button type="button" onClick={() => downloadChordProText(chordProText, deriveProFilename(loadedFilename))} disabled={!chordProText}>
-                    Download .pro
-                  </button>
-                  {canShare && (
-                    <button type="button" onClick={() => void shareText(chordProText, deriveProFilename(loadedFilename))} disabled={!chordProText}>
-                      Share
-                    </button>
-                  )}
-                </div>
-
-                <textarea
-                  className="chordpro-output"
-                  value={chordProText}
-                  placeholder="Generated ChordPro will appear here..."
-                  wrap="off" spellCheck={false} readOnly
-                />
-
-                {chordProWarnings.length > 0 && (
-                  <div className="warning-block">
-                    <strong>ChordPro warnings</strong>
-                    <ul>{chordProWarnings.map((w) => <li key={w}>{w}</li>)}</ul>
-                  </div>
                 )}
-
-                {chordProDiagnostics && (
-                  <div className="hint-text">
-                    {chordProDiagnostics.xmlIntake && (
-                      <p>
-                        <span
-                          className={`reducibility-badge reducibility-badge--${chordProDiagnostics.xmlIntake.reducibilityClass}`}
-                          title={chordProDiagnostics.xmlIntake.reasons.join(' · ') || undefined}
-                        >
-                          {chordProDiagnostics.xmlIntake.reducibilityLabel}
-                          {' '}({chordProDiagnostics.xmlIntake.reducibilityScore}/100)
-                        </span>
-                      </p>
-                    )}
-                    <p>
-                      Mode: <strong>{chordProDiagnostics.formatModeResolved}</strong>
-                      {' · '}Measures: {chordProDiagnostics.measuresCount}
-                      {chordProDiagnostics.harmoniesCollected !== undefined &&
-                        <> · {chordProDiagnostics.harmoniesCollected} chords
-                          {chordProDiagnostics.inferredHarmoniesCount !== undefined &&
-                            <em> (inferred)</em>}
-                        </>}
-                      {chordProDiagnostics.scoreFormat === 'timewise-converted' &&
-                        <> · <em>timewise converted</em></>}
-                    </p>
-                  </div>
+              </section>
+            ) : appMode === 'alphatab' ? (
+              <section
+                className={`score-viewport alphatab-viewport${alphaTabFullscreen ? ' alphatab-viewport--fullscreen' : ''} ${isDragging ? 'dragging' : ''}`}
+                onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={onDrop}
+              >
+                {alphaTabFullscreen && (
+                  <button
+                    type="button"
+                    className="alphatab-fullscreen-close icon-btn"
+                    onClick={() => setAlphaTabFullscreen(false)}
+                    aria-label="Exit full screen"
+                  >
+                    <Icon name="close" />
+                  </button>
                 )}
-              </div>
-
-              <div className="panel-section">
-                <h2 className="section-label" style={{ marginBottom: '0.6rem' }}>CSMPN Source</h2>
-                <div className="export-actions">
-                  <button type="button" className="btn-primary" onClick={() => void openInPro()} disabled={!canExportNotation}
-                    title="Send this score (as CSMPN) to Chord Sheet Maker Pro for fake-book finishing & performance.">
-                    Open in Pro ↗
-                  </button>
-                  <button type="button" onClick={() => void copyChordPro(csmpnFakeBookText)} disabled={!csmpnFakeBookText}>
-                    Copy CSMPN
-                  </button>
-                  <button type="button" onClick={() => downloadChordProText(csmpnFakeBookText, `${baseName}.csmpn.txt`)} disabled={!csmpnFakeBookText}>
-                    Download .txt
-                  </button>
-                  {canShare && (
-                    <button type="button" onClick={() => void shareText(csmpnFakeBookText, `${baseName}.csmpn.txt`)} disabled={!csmpnFakeBookText}>
-                      Share
-                    </button>
-                  )}
-                </div>
-                <textarea
-                  className="chordpro-output"
-                  value={csmpnFakeBookText}
-                  placeholder="Generated CSMPN fake-book source will appear here..."
-                  wrap="off" spellCheck={false} readOnly
-                />
-                {csmpnWarnings.length > 0 && (
-                  <div className="warning-block">
-                    <strong>CSMPN warnings</strong>
-                    <ul>{csmpnWarnings.map((w) => <li key={w}>{w}</li>)}</ul>
-                  </div>
+                {alphaTabRenderError && (
+                  <div className="error-banner">AlphaTab error: {alphaTabRenderError}</div>
                 )}
-              </div>
-
-              <div className="panel-section">
-                <h2 className="section-label" style={{ marginBottom: '0.6rem' }}>Export</h2>
-                <label className="export-label" htmlFor="pdf-page-size">PDF Page Size</label>
-                <select id="pdf-page-size" value={pdfPageSize}
-                  onChange={(e) => setPdfPageSize(e.target.value as PdfPageSize)}
-                  disabled={!canExportNotation}>
-                  <option value="letter">Letter (Portrait)</option>
-                  <option value="a4">A4 (Portrait)</option>
-                </select>
-
-                <div className="export-actions">
-                  <button type="button" className="btn-primary" onClick={printScore} disabled={renderedPageCount === 0}
-                    title="Best quality. Opens the print dialog — on iPhone/iPad choose Save to Files to keep a sharp, vector PDF.">
-                    Print / Save as PDF
-                  </button>
-                  <button type="button" className="btn-stage" onClick={() => void openStageMode()} disabled={!canExportNotation}
-                    title="Strip all chords and render a large, dark-background lyrics-only sheet for live use (PDF / auto-scroll HTML). Only shows lyrics present in the MusicXML source.">
-                    🎤 Stage Mode
-                  </button>
-                  <button type="button" onClick={() => void exportPdf()} disabled={!canExportNotation}
-                    title="One-tap raster PDF download — handy on desktop.">
-                    Quick PDF
-                  </button>
-                  <button type="button" onClick={() => void exportVectorPdf()} disabled={!canExportNotation} title="Resolution-independent PDF: crisp at any zoom, smaller files, selectable text. Beta — if a score looks wrong, use Print or Quick PDF.">
-                    Vector PDF (beta)
-                  </button>
-                  {renderedPageCount > 6 && (
-                    <button type="button" onClick={() => void exportPdf(1)} disabled={!canExportNotation}>
-                      Quick PDF (First Page)
-                    </button>
-                  )}
-                  <button type="button" onClick={exportSvg} disabled={!canExportNotation}>
-                    Export SVG
-                  </button>
-                  <button type="button" onClick={() => void exportPng()} disabled={!canExportNotation}>
-                    Export PNG
-                  </button>
-                  <button type="button" onClick={downloadXml} disabled={!canExportNotation}>
-                    Download XML
-                  </button>
-                  <button type="button" onClick={downloadDiagnostics} disabled={!canExportNotation}>
-                    Download Diagnostics
-                  </button>
-                </div>
-
-                <p className="hint export-hint">
-                  On iPhone/iPad, tap <strong>Print / Save as PDF</strong>, then choose <strong>Save to Files</strong> for the sharpest, vector result.
-                </p>
-
-                {pdfBlobUrl && (
-                  <div className="pdf-ready-box">
-                    <p className="pdf-ready-title">PDF Ready</p>
-                    <div className="pdf-ready-actions">
-                      <a href={pdfBlobUrl} target="_blank" rel="noopener noreferrer" className="open-pdf-link">
-                        Open PDF
-                      </a>
-                      <a href={pdfBlobUrl} download={pdfFilename}>Download PDF</a>
-                      {canSharePdf && (
-                        <button type="button" onClick={() => void sharePdf()}>Share PDF</button>
-                      )}
-                      <button type="button" onClick={clearPdfOutput}>Clear PDF</button>
-                    </div>
-                  </div>
+                {(loadedXmlText || gpFileBuffer) && (
+                  <AlphaTabRenderer
+                    key={gpFileBuffer ? `gp-${loadedFilename}` : `at-${loadedXmlText.slice(0, 40)}`}
+                    xmlText={gpFileBuffer ? undefined : loadedXmlText}
+                    fileBytes={gpFileBytes}
+                    uiSettings={alphaTabSettings}
+                    onApiReady={onAlphaTabApiReady}
+                    onScoreLoaded={gpFileBuffer ? handleGpScoreLoaded : undefined}
+                    onError={setAlphaTabRenderError}
+                  />
                 )}
-              </div>
-            </>
-          )}
+              </section>
+            ) : (
+              <section
+                className={`score-viewport ${isDragging ? 'dragging' : ''}`}
+                onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={onDrop}
+              >
+                <div ref={containerRef} className="score-container" />
+              </section>
+            )}
+          </main>
+        </div>
 
-          {/* ── Tablature mode panel ── */}
-          {appMode === 'tablature' && tabScoreData && (
-            <>
-              <div className="panel-section">
-                <h2 className="section-label" style={{ marginBottom: '0.6rem' }}>Tab Settings</h2>
+        {exportFeedback && (
+          <p role="status" className={`status-line export-feedback ${exportFeedback.type}`}>{exportFeedback.message}</p>
+        )}
+      </div>
 
-                <label className="export-label" htmlFor="tab-tuning-preset">Tuning preset</label>
-                <select
-                  id="tab-tuning-preset"
-                  value={tabTuningPreset}
-                  onChange={(e) => {
+      <ShareSheet
+        open={shareOpen}
+        title={`Share “${chartTitle}”`}
+        groups={shareGroups}
+        onClose={() => setShareOpen(false)}
+        onRow={(id) => void runShare(id)}
+      />
+
+      <Sheet open={settingsOpen} title="Chart settings" placement="side" onClose={() => setSettingsOpen(false)}>
+        {settingsGroups.map((g) => {
+          let body: React.ReactNode = null;
+          if (g.id === 'layout' && appMode === 'chord-chart') {
+            body = (
+              <>
+                <label className="setting-row">
+                  <span>Two columns</span>
+                  <input type="checkbox" checked={chartTwoColumn} onChange={(e) => setChartTwoColumn(e.target.checked)} />
+                </label>
+                <label className="setting-row">
+                  <span>Size · {chartFontSize}%</span>
+                  <input type="range" min={70} max={140} step={5} value={chartFontSize}
+                    onChange={(e) => setChartFontSize(Number(e.target.value))} />
+                </label>
+              </>
+            );
+          } else if (g.id === 'layout' && appMode === 'tablature') {
+            body = (
+              <>
+                <label className="setting-row">
+                  <span>Size · {tabFontSize}px</span>
+                  <input type="range" min={8} max={20} value={tabFontSize} onChange={(e) => setTabFontSize(Number(e.target.value))} />
+                </label>
+                <label className="setting-row">
+                  <span>Bars per line · {tabMeasuresPerRow}</span>
+                  <input type="range" min={1} max={8} value={tabMeasuresPerRow} onChange={(e) => setTabMeasuresPerRow(Number(e.target.value))} />
+                </label>
+              </>
+            );
+          } else if (g.id === 'layout' && appMode === 'alphatab' && (loadedXmlText || gpFileBuffer)) {
+            body = (
+              <AlphaTabControls
+                settings={alphaTabSettings}
+                parts={gpFileBuffer ? gpTracks.map((name, i) => ({ id: String(i), name })) : (tabScoreData?.parts ?? [])}
+                onSettingsChange={setAlphaTabSettings}
+              />
+            );
+          } else if (g.id === 'instrument' && tabScoreData) {
+            body = (
+              <>
+                <label className="setting-row">
+                  <span>Tuning</span>
+                  <select value={tabTuningPreset} onChange={(e) => {
                     const preset = e.target.value;
                     setTabTuningPreset(preset);
                     const strings = TUNING_PRESETS[preset];
                     if (strings) setTabTuning(strings);
-                  }}
-                >
-                  {Object.keys(TUNING_PRESETS).map((name) => (
-                    <option key={name} value={name}>{name}</option>
-                  ))}
-                </select>
-
-                <label className="export-label">Custom tuning (high→low)</label>
-                <div className="tab-tuning-grid">
-                  {tabTuning.map((note, i) => (
-                    <input
-                      key={i}
-                      type="text"
-                      className="tab-tuning-input"
-                      value={note}
-                      aria-label={`String ${i + 1}`}
-                      onChange={(e) => {
-                        const next = [...tabTuning];
-                        next[i] = e.target.value;
-                        setTabTuning(next);
-                        setTabTuningPreset('Custom');
-                      }}
-                    />
-                  ))}
+                  }}>
+                    {Object.keys(TUNING_PRESETS).map((name) => <option key={name} value={name}>{name}</option>)}
+                  </select>
+                </label>
+                <div className="setting-stack">
+                  <span className="setting-label">Strings, high to low</span>
+                  <div className="tab-tuning-grid">
+                    {tabTuning.map((note, i) => (
+                      <input key={i} type="text" className="tab-tuning-input" value={note} aria-label={`String ${i + 1}`}
+                        onChange={(e) => {
+                          const next = [...tabTuning];
+                          next[i] = e.target.value;
+                          setTabTuning(next);
+                          setTabTuningPreset('Custom');
+                        }} />
+                    ))}
+                  </div>
                 </div>
-
                 {tabScoreData.parts.length > 1 && (
-                  <>
-                    <label className="export-label" htmlFor="tab-part">Part</label>
-                    <select
-                      id="tab-part"
-                      value={tabPartIndex}
-                      onChange={(e) => setTabPartIndex(Number(e.target.value))}
-                    >
-                      {tabScoreData.parts.map((p, i) => (
-                        <option key={p.id} value={i}>{p.name}</option>
-                      ))}
+                  <label className="setting-row">
+                    <span>Part</span>
+                    <select value={tabPartIndex} onChange={(e) => setTabPartIndex(Number(e.target.value))}>
+                      {tabScoreData.parts.map((p, i) => <option key={p.id} value={i}>{p.name}</option>)}
                     </select>
-                  </>
-                )}
-
-                <div className="tab-settings-row">
-                  <label className="export-label" htmlFor="tab-font-size">
-                    Font size: {tabFontSize}px
                   </label>
-                  <input
-                    id="tab-font-size"
-                    type="range"
-                    min={8}
-                    max={20}
-                    value={tabFontSize}
-                    onChange={(e) => setTabFontSize(Number(e.target.value))}
-                    className="tab-range"
-                  />
-                </div>
-
-                <div className="tab-settings-row">
-                  <label className="export-label" htmlFor="tab-mpr">
-                    Measures per row: {tabMeasuresPerRow}
-                  </label>
-                  <input
-                    id="tab-mpr"
-                    type="range"
-                    min={1}
-                    max={8}
-                    value={tabMeasuresPerRow}
-                    onChange={(e) => setTabMeasuresPerRow(Number(e.target.value))}
-                    className="tab-range"
-                  />
-                </div>
-
-                {tabScoreData.warnings.length > 0 && (
-                  <div className="warning-block">
-                    <strong>Tab warnings</strong>
-                    <ul>{tabScoreData.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
-                  </div>
                 )}
-              </div>
-
-              <div className="panel-section">
-                <h2 className="section-label" style={{ marginBottom: '0.6rem' }}>Export Tab</h2>
-                <label className="export-label" htmlFor="tab-pdf-size">PDF Page Size</label>
-                <select
-                  id="tab-pdf-size"
-                  value={pdfPageSize}
-                  onChange={(e) => setPdfPageSize(e.target.value as PdfPageSize)}
-                  disabled={!canExportTab}
-                >
-                  <option value="letter">Letter (Portrait)</option>
-                  <option value="a4">A4 (Portrait)</option>
+              </>
+            );
+          } else if (g.id === 'print') {
+            body = (
+              <label className="setting-row">
+                <span>Page size</span>
+                <select value={pdfPageSize} onChange={(e) => setPdfPageSize(e.target.value as PdfPageSize)}>
+                  <option value="letter">Letter</option>
+                  <option value="a4">A4</option>
                 </select>
-                <div className="export-actions">
-                  <button type="button" className="btn-primary" onClick={() => void exportTabPdf()} disabled={!canExportTab}>
-                    Generate PDF
-                  </button>
-                  <button type="button" onClick={exportTabSvg} disabled={!canExportTab}>
-                    Export SVG
-                  </button>
-                  <button type="button" onClick={() => void exportTabPng()} disabled={!canExportTab}>
-                    Export PNG
-                  </button>
-                </div>
-
-                {pdfBlobUrl && (
-                  <div className="pdf-ready-box">
-                    <p className="pdf-ready-title">PDF Ready</p>
-                    <div className="pdf-ready-actions">
-                      <a href={pdfBlobUrl} target="_blank" rel="noopener noreferrer" className="open-pdf-link">
-                        Open PDF
-                      </a>
-                      <a href={pdfBlobUrl} download={pdfFilename}>Download PDF</a>
-                      <button type="button" onClick={clearPdfOutput}>Clear PDF</button>
-                    </div>
-                  </div>
+              </label>
+            );
+          } else if (g.id === 'text') {
+            body = (
+              <>
+                <label className="setting-row">
+                  <span>Bars per line</span>
+                  <input type="number" min={1} max={16} value={chordProUi.barsPerLine}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setChordProUi((p) => ({ ...p, barsPerLine: Number.isFinite(v) ? Math.max(1, Math.min(16, v)) : p.barsPerLine }));
+                    }} />
+                </label>
+                <label className="setting-row">
+                  <span>Layout</span>
+                  <select value={chordProUi.mode} onChange={(e) => setChordProUi((p) => ({ ...p, mode: e.target.value as ChordProModeUi }))}>
+                    <option value="auto">Auto</option>
+                    <option value="lyrics-inline">Chords in the lyrics</option>
+                    <option value="grid-only">Chord grid</option>
+                    <option value="fakebook">Fake book</option>
+                  </select>
+                </label>
+                <label className="setting-row">
+                  <span>Chord brackets</span>
+                  <select value={chordProUi.chordBracketStyle} onChange={(e) => setChordProUi((p) => ({ ...p, chordBracketStyle: e.target.value as ChordProBracketUi }))}>
+                    <option value="separate">[C] [G] separate</option>
+                    <option value="combined">[C G] combined</option>
+                  </select>
+                </label>
+                {appMode !== 'chord-chart' && (
+                  <label className="setting-row">
+                    <span>Repeats</span>
+                    <select value={chordProUi.repeatStrategy} onChange={(e) => setChordProUi((p) => ({ ...p, repeatStrategy: e.target.value as ChordProRepeatUi }))}>
+                      <option value="none">As written</option>
+                      <option value="simple-unroll">Write them out</option>
+                    </select>
+                  </label>
                 )}
-              </div>
-            </>
-          )}
+                {appMode !== 'chord-chart' && (
+                  <label className="setting-row">
+                    <span>Jazz symbols (Δ7 ø7 °7)</span>
+                    <input type="checkbox" checked={chordProUi.jazzSymbols}
+                      onChange={(e) => setChordProUi((p) => ({ ...p, jazzSymbols: e.target.checked }))} />
+                  </label>
+                )}
+                <p className="setting-hint">Sharps and flats follow the Transpose spelling in the toolbar.</p>
+              </>
+            );
+          }
+          if (!body) return null;
+          return g.folded ? (
+            <details key={g.id} className="settings-group">
+              <summary className="settings-group__title">{g.title}</summary>
+              {body}
+            </details>
+          ) : (
+            <section key={g.id} className="settings-group" aria-label={g.title}>
+              <h3 className="settings-group__title">{g.title}</h3>
+              {body}
+            </section>
+          );
+        })}
+        {appMode !== 'empty' && (
+          <label className="setting-row settings-spelling">
+            <span>Sharps and flats</span>
+            <select value={transposeEnharmonic} onChange={(e) => setTransposeEnharmonic(e.target.value as EnharmonicPreference)} aria-label="Sharps and flats">
+              <option value="auto">Bb C# Eb F# Ab (family)</option>
+              <option value="flats">Flats</option>
+              <option value="sharps">Sharps</option>
+            </select>
+          </label>
+        )}
 
-          {/* ── AlphaTab mode panel ── */}
-          {appMode === 'alphatab' && (loadedXmlText || gpFileBuffer) && (
+        <details className="settings-group">
+          <summary className="settings-group__title">About this file</summary>
+          {appMode === 'chord-chart' && chartDocument && (
             <>
-              <div className="panel-section">
-                <AlphaTabControls
-                  settings={alphaTabSettings}
-                  parts={
-                    gpFileBuffer
-                      ? gpTracks.map((name, i) => ({ id: String(i), name }))
-                      : (tabScoreData?.parts ?? [])
-                  }
-                  onSettingsChange={setAlphaTabSettings}
-                />
-              </div>
-
-              {/* GP ChordPro extraction */}
-              {gpFileBuffer && gpChordProText && (
-                <div className="panel-section">
-                  <h2 className="section-label" style={{ marginBottom: '0.6rem' }}>Extracted Chords</h2>
-                  {gpChordProWarnings.map((w, i) => (
-                    <p key={i} className="warning-block">{w}</p>
-                  ))}
-                  <textarea
-                    className="chordpro-output"
-                    readOnly
-                    value={gpChordProText}
-                    rows={10}
-                  />
-                  <div className="chart-actions" style={{ marginTop: '0.5rem' }}>
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      onClick={loadGpAsChordChart}
-                    >
-                      View as Chord Chart
-                    </button>
-                    <button type="button" onClick={linkInTabTranslator}
-                      title="Have a recording of this song? Tab Translator Pro links it to this score: chords read from the audio with the score as evidence, bars on the recording's tempo, differences listed.">
-                      Link a recording ↗
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void copyChordPro(gpChordProText)}
-                    >
-                      Copy ChordPro
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const blob = new Blob([gpChordProText], { type: 'text/plain' });
-                        const base = loadedFilename.replace(/\.[^.]+$/, '');
-                        triggerBlobDownload(blob, `${base}.cho`);
-                      }}
-                    >
-                      Download .cho
-                    </button>
-                    {canShare && (
-                      <button
-                        type="button"
-                        onClick={() => void shareText(gpChordProText, loadedFilename.replace(/\.[^.]+$/, '') + '.cho')}
-                      >
-                        Share
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              <div className="panel-section">
-                <h2 className="section-label" style={{ marginBottom: '0.6rem' }}>Export</h2>
-                <label className="export-label" htmlFor="alphatab-pdf-size">PDF / Print Page Size</label>
-                <select
-                  id="alphatab-pdf-size"
-                  value={pdfPageSize}
-                  onChange={(e) => setPdfPageSize(e.target.value as PdfPageSize)}
-                  disabled={!canExportAlphaTab}
-                >
-                  <option value="letter">Letter (Portrait)</option>
-                  <option value="a4">A4 (Portrait)</option>
-                </select>
-                <p className="export-hint">Portrait layout, 15mm top / 10mm side margins — optimised for iPhone/iPad Save to PDF.</p>
-                <div className="export-actions">
-                  <button type="button" className="btn-primary" onClick={printAlphaTab} disabled={!canExportAlphaTab}>
-                    Print
-                  </button>
-                  <button type="button" className="btn-stage" onClick={() => void openStageMode()} disabled={!canExportAlphaTab}
-                    title="Strip all chords and render a large, dark-background lyrics-only sheet for live use. Requires lyrics in the Guitar Pro track or MusicXML source.">
-                    🎤 Stage Mode
-                  </button>
-                  <button type="button" onClick={() => void exportAlphaTabPdf()} disabled={!canExportAlphaTab}>
-                    Generate PDF
-                  </button>
-                  <button type="button" onClick={exportAlphaTabSvg} disabled={!canExportAlphaTab}>
-                    Export SVG
-                  </button>
-                  <button type="button" onClick={() => void exportAlphaTabPng()} disabled={!canExportAlphaTab}>
-                    Export PNG
-                  </button>
-                </div>
-
-                {pdfBlobUrl && pdfFilename && (
-                  <div className="pdf-ready-box">
-                    <p className="pdf-ready-title">PDF Ready</p>
-                    <div className="pdf-ready-actions">
-                      <a href={pdfBlobUrl} target="_blank" rel="noopener noreferrer" className="open-pdf-link">
-                        Open PDF
-                      </a>
-                      <a href={pdfBlobUrl} download={pdfFilename}>Download PDF</a>
-                      {canSharePdf && (
-                        <button type="button" onClick={() => void sharePdf()}>Share PDF</button>
-                      )}
-                      <button type="button" onClick={clearPdfOutput}>Clear PDF</button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="panel-section">
-                <FretboardPositionsPanel
-                  notePositions={alphaTabNotePositions}
-                  stringCount={
-                    gpFileBuffer
-                      ? (alphaTabNotePositions[0]?.positions.length
-                          ? Math.max(...alphaTabNotePositions.flatMap(n => n.positions.map(p => p.str)))
-                          : 6)
-                      : tabTuning.length
-                  }
-                />
-              </div>
+              <ul className="details-list">
+                <li><strong>File:</strong> {loadedFilename}</li>
+                <li><strong>Format:</strong> {detectedFormatLabel}</li>
+                {chartDocument.title && <li><strong>Title:</strong> {chartDocument.title}</li>}
+                {chartDocument.artist && <li><strong>Artist:</strong> {chartDocument.artist}</li>}
+                {chartDocument.key && <li><strong>Key:</strong> {chartDocument.key}</li>}
+                {chartDocument.capo && <li><strong>Capo:</strong> {chartDocument.capo}</li>}
+                <li><strong>Sections:</strong> {chartDocument.sections.length}</li>
+              </ul>
+              {songModel && <SongAnalyticsPanel model={songModel} />}
             </>
           )}
-
-          {/* ── Empty state panel ── */}
-          {appMode === 'empty' && (
-            <div className="panel-section">
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', margin: 0 }}>Open a file to see options here.</p>
-            </div>
+          {loadedXmlText && !gpFileBuffer && diagnostics && (
+            <ul className="details-list">
+              <li><strong>File:</strong> {loadedFilename || 'n/a'}</li>
+              <li><strong>Version:</strong> {diagnostics.version}</li>
+              <li><strong>Parts:</strong> {diagnostics.parts}</li>
+              <li><strong>Measures:</strong> {diagnostics.measures}</li>
+              <li><strong>Notes:</strong> {diagnostics.notes}</li>
+              <li><strong>Chord symbols:</strong> {diagnostics.harmonies}</li>
+              <li><strong>Source:</strong> {isMxl ? 'MXL archive' : 'XML text'}</li>
+            </ul>
           )}
-
-          {exportFeedback && (
-            <div className="panel-section" style={{ borderTop: '1px solid var(--border-muted)' }}>
-              <p className={`export-feedback ${exportFeedback.type}`} style={{ margin: 0 }}>{exportFeedback.message}</p>
-            </div>
+          {xmlWarnings.length > 0 && !gpFileBuffer && (
+            <div className="warning-block"><ul>{xmlWarnings.map((w) => <li key={w}>{w}</li>)}</ul></div>
           )}
-        </aside>
-      </main>
+          {appMode === 'tablature' && tabScoreData && tabScoreData.warnings.length > 0 && (
+            <div className="warning-block"><ul>{tabScoreData.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></div>
+          )}
+          {gpFileBuffer && (
+            <>
+              <ul className="details-list">
+                <li><strong>File:</strong> {loadedFilename}</li>
+                <li><strong>Guitar Pro version:</strong> {gpVersion}</li>
+                <li><strong>Tracks:</strong> {gpTracks.join(', ')}</li>
+              </ul>
+              {gpChordProWarnings.map((w, i) => <p key={i} className="warning-block">{w}</p>)}
+              {gpChordProText && (
+                <textarea className="chordpro-output" readOnly value={gpChordProText} rows={8} aria-label="Chords found in the file" />
+              )}
+            </>
+          )}
+          {appMode === 'alphatab' && (
+            <FretboardPositionsPanel
+              notePositions={alphaTabNotePositions}
+              stringCount={
+                gpFileBuffer
+                  ? (alphaTabNotePositions[0]?.positions.length
+                      ? Math.max(...alphaTabNotePositions.flatMap(n => n.positions.map(p => p.str)))
+                      : 6)
+                  : tabTuning.length
+              }
+            />
+          )}
+        </details>
+      </Sheet>
 
       {stageLyricsSource && (
         <StageModeModal

@@ -112,7 +112,14 @@ export default function AlphaTabRenderer({
     // containers. Render all SVG chunks once the score is laid out so exporting
     // PDF/PNG/SVG sees the same content the user sees.
     s.core.enableLazyLoading = false;
-    s.player.enablePlayer = false;
+    // The player (and its 1 MB sound font) is only switched on after the first
+    // ▶ Play, so opening a score costs nothing extra on a phone.
+    s.player.enablePlayer = Boolean(uiSettings.enablePlayer);
+    if (uiSettings.enablePlayer) {
+      s.player.soundFont = `${baseUrl}soundfont/sonivox.sf3`;
+      s.player.enableCursor = true;
+      s.player.enableUserInteraction = true;
+    }
     (s.display as alphaTab.DisplaySettings).layoutMode = alphaTab.LayoutMode.Page;
     switch (uiSettings.display.staveProfile) {
       case 'scoreTab': (s.display as alphaTab.DisplaySettings).staveProfile = alphaTab.StaveProfile.ScoreTab; break;
@@ -365,6 +372,7 @@ export default function AlphaTabRenderer({
   const prevScaleRef = useRef(uiSettings.display.scale);
   const prevPrintProfileRef = useRef(uiSettings.printProfile);
   const prevTransposeRef = useRef(uiSettings.transposeSemitones);
+  const prevPlayerRef = useRef(uiSettings.enablePlayer);
   useEffect(() => {
     const staveChanged = prevStaveRef.current !== uiSettings.display.staveProfile;
     const layoutChanged = prevLayoutRef.current !== uiSettings.display.layoutMode;
@@ -372,14 +380,16 @@ export default function AlphaTabRenderer({
     const scaleChanged = prevScaleRef.current !== uiSettings.display.scale;
     const printProfileChanged = prevPrintProfileRef.current !== uiSettings.printProfile;
     const transposeChanged = prevTransposeRef.current !== uiSettings.transposeSemitones;
+    const playerChanged = prevPlayerRef.current !== uiSettings.enablePlayer;
     prevStaveRef.current = uiSettings.display.staveProfile;
     prevLayoutRef.current = uiSettings.display.layoutMode;
     prevBarsRef.current = uiSettings.display.barsPerRow;
     prevScaleRef.current = uiSettings.display.scale;
     prevPrintProfileRef.current = uiSettings.printProfile;
     prevTransposeRef.current = uiSettings.transposeSemitones;
+    prevPlayerRef.current = uiSettings.enablePlayer;
 
-    if (!(staveChanged || layoutChanged || barsChanged || scaleChanged || printProfileChanged || transposeChanged)) return;
+    if (!(staveChanged || layoutChanged || barsChanged || scaleChanged || printProfileChanged || transposeChanged || playerChanged)) return;
     if (!containerRef.current) return;
 
     clearRenderTimer();
@@ -393,7 +403,7 @@ export default function AlphaTabRenderer({
       loadData(api, fileData, uiSettings.partIndex);
     }
   }, [uiSettings.display.staveProfile, uiSettings.display.layoutMode, uiSettings.display.barsPerRow,
-      uiSettings.display.scale, uiSettings.printProfile, uiSettings.transposeSemitones,
+      uiSettings.display.scale, uiSettings.printProfile, uiSettings.transposeSemitones, uiSettings.enablePlayer,
       fileData, uiSettings.partIndex, createApi, loadData, clearRenderTimer]);
 
   // Notify AlphaTab when the window resizes.
