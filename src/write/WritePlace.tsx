@@ -225,6 +225,9 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
 
   // Tap a beat (and a note, for its string).
   const onTap = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    // A tap on the score ends title editing: iOS keeps the keyboard up while the field has focus.
+    const active = document.activeElement;
+    if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) active.blur();
     const surf = surface();
     const lk = lookup();
     if (!surf || !lk) return;

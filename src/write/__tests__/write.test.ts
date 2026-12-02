@@ -207,7 +207,7 @@ describe('AlphaTex', () => {
     // One tie in the corpus has no note to tie to on the reload and AlphaTab drops it.
     expect(total - same).toBeLessThanOrEqual(1);
     expect(total).toBeGreaterThan(50000);
-  });
+  }, 60_000); // whole-corpus test: ~5 s on CI runners, over vitest's 5 s default
   test('what editing leaves out is counted, not hidden', () => {
     const r = fromAlphaTab(loadScoreFromBytes(new Uint8Array(readFileSync('src/Steely Dan - Peg.gp4'))));
     expect(r.dropped.tracks).toBe(1);

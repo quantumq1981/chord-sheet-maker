@@ -2162,7 +2162,7 @@ details.share-group > summary,
 .write-title:hover, .write-title:focus { border-color: var(--line); background: var(--surface); }
 .write-bar select { height: 36px; border: 1px solid var(--line); border-radius: 8px; padding: 0 8px; font: 14px var(--ui-font); background: var(--surface); color: var(--text); }
 .write-more { position: relative; }
-.write-more > summary { list-style: none; cursor: pointer; }
+.write-more > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; }
 .write-more > summary::-webkit-details-marker { display: none; }
 .write-more__menu {
   position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; display: flex; flex-direction: column;
