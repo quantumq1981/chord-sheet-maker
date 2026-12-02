@@ -106,8 +106,9 @@ export function restBeat(dur: Duration, dots: 0 | 1 | 2 = 0): EditBeat {
 }
 
 /**
- * Rests that fill exactly `ticks`, longest first, without dots.
- * Ticks that no plain value can express (a leftover from a tuplet) are dropped.
+ * Rests that fill `ticks`, longest first, without dots.
+ * Ticks that no plain value can express (a leftover from a tuplet) are dropped;
+ * use exactRests() when the time must be kept exactly.
  */
 export function restsFor(ticks: number): EditBeat[] {
   const out: EditBeat[] = [];
@@ -120,6 +121,34 @@ export function restsFor(ticks: number): EditBeat[] {
     }
   }
   return out;
+}
+
+/**
+ * Rests that fill EXACTLY `ticks`: plain values first, then triplet rests for a
+ * leftover from a tuplet. Null when no combination is exact, so an op can refuse
+ * instead of moving every later note.
+ */
+export function exactRests(ticks: number): EditBeat[] | null {
+  const total = Math.round(ticks);
+  // Plain values are multiples of 60 ticks, triplet values of 40: find the smallest
+  // triplet part that leaves a plain remainder, then fill each greedily (exact).
+  let tripletPart = -1;
+  for (let r = 0; r <= total; r += 40) {
+    if ((total - r) % 60 === 0) { tripletPart = r; break; }
+  }
+  if (tripletPart < 0) return null;
+  const out: EditBeat[] = [];
+  let plain = total - tripletPart;
+  for (const d of DURATIONS) {
+    const t = (TICKS_PER_QUARTER * 4) / d;
+    while (plain >= t) { out.push(restBeat(d)); plain -= t; }
+  }
+  let trip = tripletPart;
+  for (const d of DURATIONS) {
+    const t = ((TICKS_PER_QUARTER * 4) / d) * (2 / 3);
+    while (trip >= t) { out.push({ ...restBeat(d), tuplet: 3 }); trip -= t; }
+  }
+  return plain === 0 && trip === 0 ? out : null;
 }
 
 /** An empty bar of rests in the given meter. */

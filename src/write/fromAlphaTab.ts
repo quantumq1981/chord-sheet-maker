@@ -12,7 +12,6 @@ import type * as alphaTab from '@coderline/alphatab';
 import {
   DURATIONS,
   emptyBar,
-  MAX_FRET,
   tupletNormal,
   type Duration,
   type EditBar,
@@ -89,6 +88,11 @@ export function fromAlphaTab(score: alphaTab.model.Score): FromAlphaTabResult {
       for (const beat of voice?.beats ?? []) {
         if (beat.isEmpty) continue;
         const b = beat as alphaTab.model.Beat & Record<string, unknown>;
+        // A full-bar rest is a "whole" rest that lasts the bar, whatever the meter: write the bar's rests.
+        if (beat.isFullBarRest) {
+          beats.push(...emptyBar(timeSig).beats);
+          continue;
+        }
         if (Number(b.graceType) > 0) {
           dropped.techniques++;
           continue;
@@ -104,7 +108,8 @@ export function fromAlphaTab(score: alphaTab.model.Score): FromAlphaTabResult {
           dropped.techniques += droppedTechniques(note, b);
           const string = note.string - 1; // AlphaTab 1 = lowest
           if (string < 0 || string >= n) continue;
-          const en: EditNote = { string, fret: Math.max(0, Math.min(MAX_FRET, note.fret)) };
+          // Keep the file's fret as written (new entry is limited to MAX_FRET, imports are not).
+          const en: EditNote = { string, fret: Math.max(0, note.fret) };
           if (note.isTieDestination) en.tie = true;
           if (note.isDead) en.dead = true;
           const fx = noteFx(note);

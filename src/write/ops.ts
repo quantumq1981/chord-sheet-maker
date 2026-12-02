@@ -15,7 +15,7 @@ import {
   beatTicks,
   emptyBar,
   MAX_FRET,
-  restsFor,
+  exactRests,
   type Cursor,
   type Duration,
   type EditBar,
@@ -133,7 +133,9 @@ export function resizeBeat(bar: EditBar, index: number, replacement: EditBeat): 
   const before = bar.beats.slice(0, index);
   let after = bar.beats.slice(index + 1);
   if (delta < 0) {
-    after = [...restsFor(-delta), ...after];
+    const fill = exactRests(-delta);
+    if (!fill) return null;
+    after = [...fill, ...after];
   } else if (delta > 0) {
     let need = delta;
     // Free room at the end of a short bar counts as rest after the last beat.
@@ -148,7 +150,9 @@ export function resizeBeat(bar: EditBar, index: number, replacement: EditBeat): 
         need -= t;
         i++;
       } else {
-        kept.push(...restsFor(t - need));
+        const rest = exactRests(t - need);
+        if (!rest) return null;
+        kept.push(...rest);
         need = 0;
         i++;
       }
@@ -171,7 +175,7 @@ function changeLength(score: EditScore, cursor: Cursor, f: (b: EditBeat) => Edit
     return fail(score, cursor, 'That length is longer than the bar.');
   }
   const resized = resizeBeat(bar, c.beat, replacement);
-  if (!resized) return fail(score, cursor, 'No room: the next note is in the way. Shorten or delete it first.');
+  if (!resized) return fail(score, cursor, 'That length doesn\'t fit here: the next note is in the way, or the gap can\'t be written as rests.');
   return ok(withBar(s, c.track, c.bar, () => resized), c);
 }
 
@@ -204,7 +208,9 @@ export function insertBeat(score: EditScore, cursor: Cursor, dur: Duration): OpR
     const t = beatTicks(last);
     beats.pop();
     if (t > need) {
-      beats.push(...restsFor(t - need));
+      const rest = exactRests(t - need);
+      if (!rest) return fail(score, cursor, 'The rest at the end of the bar can\'t be split for this length.');
+      beats.push(...rest);
       need = 0;
     } else need -= t;
   }
@@ -219,8 +225,10 @@ export function deleteBeat(score: EditScore, cursor: Cursor): OpResult {
   const bar = score.tracks[c.track]?.bars[c.bar];
   const beat = bar?.beats[c.beat];
   if (!bar || !beat) return ok(score, c);
+  const fill = exactRests(beatTicks(beat));
+  if (!fill) return fail(score, cursor, 'This beat can\'t be deleted on its own: make it a rest instead.');
   const beats = bar.beats.filter((_, i) => i !== c.beat);
-  beats.push(...restsFor(beatTicks(beat)));
+  beats.push(...fill);
   const next = withBar(score, c.track, c.bar, (b) => ({ ...b, beats }));
   return ok(next, clampCursor(next, c));
 }

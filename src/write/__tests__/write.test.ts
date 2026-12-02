@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { loadScoreFromBytes } from '../../services/scoreExport';
-import { barCapacity, barTicks, beatTicks, emptyBar, restsFor, type Cursor, type EditScore } from '../model';
+import { barCapacity, barTicks, beatTicks, emptyBar, exactRests, restsFor, type Cursor, type EditScore } from '../model';
 import {
   clearNote, deleteBar, deleteBeat, insertBar, insertBeat, makeRest, moveCursor, setDuration, setFret,
   toggleDot, typeFretDigit,
@@ -75,7 +75,7 @@ describe('ops', () => {
     expect(longer.score.tracks[0].bars[0].beats.map((b) => b.dur)).toEqual([2, 4, 4]);
     const blocked = setFret(longer.score, { ...C0, beat: 1 }, 5).score;
     const r = setDuration(blocked, C0, 1);
-    expect(r.error).toMatch(/No room/);
+    expect(r.error).toMatch(/doesn't fit/);
     expect(r.score).toBe(blocked);
     expect(allBarsFit(longer.score)).toBe(true);
   });
@@ -219,4 +219,49 @@ describe('AlphaTex', () => {
 test('the written AlphaTex hides dynamics (the model has none)', () => {
   const sc = alphaTexToScore(toAlphaTex(blankScore('guitar')));
   expect(sc.stylesheet.hideDynamics).toBe(true);
+});
+
+describe('review fixes', () => {
+  test('a full-bar rest outside 4/4 fills only its bar, and writing on it stays inside the meter', () => {
+    const m = fromAlphaTab(alphaTexToScore('\\track "x" \\staff {tabs} \\ts (3 4) r.1 | 3.1.4 r.2 |')).score;
+    const bar = m.tracks[0].bars[0];
+    expect(barTicks(bar)).toBe(barCapacity(bar.timeSig));
+    const r = setFret(m, C0, 5);
+    expect(barTicks(r.score.tracks[0].bars[0])).toBeLessThanOrEqual(2880);
+  });
+  test('tuplet time is kept exactly, or the op is refused without changing anything', () => {
+    expect(exactRests(80)?.map((b) => [b.dur, b.tuplet])).toEqual([[32, 3]]);
+    expect(exactRests(20)).toBeNull();
+    // A triplet eighth (320) shortened to a sixteenth (240): an exact 80-tick triplet rest follows.
+    const s: EditScore = {
+      ...fixture(),
+      tracks: [{ ...fixture().tracks[0], bars: [{ timeSig: { num: 4, den: 4 }, beats: [
+        { dur: 8, dots: 0, tuplet: 3, rest: false, notes: [{ string: 0, fret: 3 }] },
+        { dur: 8, dots: 0, tuplet: 3, rest: true, notes: [] },
+        { dur: 8, dots: 0, tuplet: 3, rest: false, notes: [{ string: 0, fret: 5 }] },
+        ...restsFor(2880),
+      ] }] }],
+    };
+    const before = barTicks(s.tracks[0].bars[0]);
+    const r = setDuration(s, C0, 16);
+    expect(r.error).toBeUndefined();
+    const beats = r.score.tracks[0].bars[0].beats;
+    expect(barTicks(r.score.tracks[0].bars[0])).toBe(before);
+    // The note after keeps its place: everything before it still adds up to 640 ticks.
+    const at = beats.findIndex((b) => b.notes.some((n) => n.fret === 5));
+    expect(beats.slice(0, at).reduce((t, b) => t + beatTicks(b), 0)).toBe(640);
+    // Undotting a dotted 64th (90 → 60 ticks) leaves 30 ticks no rest can write: refused, score untouched.
+    const odd: EditScore = { ...s, tracks: [{ ...s.tracks[0], bars: [{ timeSig: { num: 4, den: 4 }, beats: [
+      { dur: 64, dots: 1, tuplet: 0, rest: false, notes: [{ string: 0, fret: 1 }] },
+      { dur: 64, dots: 1, tuplet: 0, rest: false, notes: [{ string: 0, fret: 2 }] },
+      ...restsFor(3840 - 180),
+    ] }] }] };
+    const bad = toggleDot(odd, C0);
+    expect(bad.error).toBeTruthy();
+    expect(bad.score).toBe(odd);
+  });
+  test('frets above 24 in a file are kept as written', () => {
+    const m = fromAlphaTab(alphaTexToScore('\\track "x" \\staff {tabs} 27.1.1 |')).score;
+    expect(m.tracks[0].bars[0].beats[0].notes[0].fret).toBe(27);
+  });
 });

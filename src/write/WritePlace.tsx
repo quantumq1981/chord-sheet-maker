@@ -446,7 +446,10 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
             {stringLabels(track?.tuning ?? []).map((s) => (
               <button key={s.string} type="button" role="radio" aria-checked={cursor.string === s.string}
                 className={`write-key${cursor.string === s.string ? ' write-key--on' : ''}`}
-                onClick={() => setHistory((h) => (h ? commit(h, { score: h.present.score, cursor: { ...cursor, string: s.string } }) : h))}>
+                onClick={() => {
+                  entryRef.current = { digits: '', at: 0 };
+                  setHistory((h) => (h ? commit(h, { score: h.present.score, cursor: { ...cursor, string: s.string } }) : h));
+                }}>
                 {s.label}
               </button>
             ))}
