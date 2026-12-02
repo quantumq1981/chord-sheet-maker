@@ -91,6 +91,9 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   2026-12-02** (iOS 26.4 simulator, Safari): tap → cursor, docked keypad, keyboard only for the title — all pass; a
   score tap now blurs the title (iOS kept the keyboard up). iPad only in emulated Chromium so far; audio and print
   still need a real device (see the handoff doc, Open items 1).
+- **W2b decisions (owner, 2026-12-02):** second voices stay **read-only**, but are carried through unchanged rather
+  than dropped. Chord symbols use the **family chord grammar** (`docs/CHORD-GRAMMAR.md` in TTP and Pro, changed
+  in TTP first and hash-checked). This repo joins as a third copy. Details are in the handoff doc, Open items 2.
 - The corpus round-trip test has a 60 s budget (it runs ~5 s on CI runners and tripped vitest's 5 s default).
 
 ## Project Role

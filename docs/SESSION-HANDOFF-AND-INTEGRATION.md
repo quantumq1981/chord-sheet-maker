@@ -48,11 +48,19 @@ whatever it can't hold yet; Done loads the edited score back into Chart as `<tit
 2. **W2b — Write extras** (next PR, plan in `FAMILY-DESIGN.md` §5):
    - Techniques: the model already carries `fx` (h, v, pm, lr, g, ac, hac, st, nh) — add a technique row to the keypad
      and ops to toggle them; then bends, slides, grace notes (currently counted as "not editable").
-   - Chord symbols: `EditBeat.chord` exists and is written as `{ch "…"}` — add an editor (reuse the chord-name
-     grammar from Pro/TTP rather than inventing one).
+   - Chord symbols: `EditBeat.chord` exists and is written as `{ch "…"}` — add an editor. **Decided 2026-12-02:**
+     use the family chord grammar. Chord Sheet Maker Pro and Tab Translator Pro already read chord names with
+     identical code, governed by `docs/CHORD-GRAMMAR.md` in those repos. The grammar is changed only in TTP first,
+     then copied to Pro (`scripts/sync-chord-grammar.mjs`), with two SHA-256 hashes in that doc and a shared test
+     list; either repo's tests fail if the copies drift. This repo would be a **third** copy: vendor the module,
+     the doc and the test list unchanged, and add the same hash check. That adds a step to the sync process, so
+     agree the process change with the owner and make it in all three repos together before writing the editor.
    - Repeats, endings, sections, meter and key changes (per bar; `timeSig` is already per bar), tuning and capo
      per track. Each needs a model field, a `toAlphaTex` line, a `fromAlphaTab` read and a round-trip test.
-   - Second voices are dropped and counted today; decide whether W2b edits voice 2 or keeps it read-only.
+   - Second voices: **decided 2026-12-02 — read-only.** W2b doesn't edit voice 2, but it must stop *dropping* it:
+     today Edit → Done loses it (counted in `dropped`). Keep voice 2 on the bar untouched, write it back through
+     `toAlphaTex`, draw it, and round-trip-test it. Ops on voice 1 must leave it unchanged. The one exception is
+     Delete bar, which removes the bar's voice 2 too; that can be undone.
 3. **W3 — MIDI in:** Web MIDI step entry and live take (Chrome/Edge/Firefox only; Safari has no Web MIDI, so the
    keypad stays the iOS input), MIDI file import, and `csm:edit:v1` "Edit in Chord Sheet Maker" from TTP and Pro —
    **contract change first** in `HANDOFF-CONTRACT.md`, then both ends.
