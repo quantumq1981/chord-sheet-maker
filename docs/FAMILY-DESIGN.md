@@ -14,7 +14,7 @@ change in one app is checked against the other two before it ships.
 | App | Stage | Theme | Redesign status (2026-11-29) |
 |---|---|---|---|
 | Tab Translator Pro | Recognize | Stage (dark) | Built, steps 1–5 (`docs/UX-REVIEW-2026-11-26.md`, canvas https://claude.ai/artifact/7j9FDiGxFMAkbxWX2kmJHE) |
-| Chord Sheet Maker | Normalize (the lab) | Desk (light) | None yet; only small matching changes planned |
+| Chord Sheet Maker | **Write** — the family's score & tab editor (was "the lab") | Desk (light) | Phase 1 shell built 2026-12-02; Write + MIDI in next. Canvas https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs |
 | Chord Sheet Maker Pro | Finish (the stage) | Desk + planned Stage | Quick fixes in PR #387; phases 2–6 in `docs/UI-REDESIGN-HANDOFF.md` (Pro repo), canvas https://claude.ai/artifact/5rGqwUibb4sHQ81qMrzKJ9 |
 
 Handoffs (spec: `chord-sheet-maker/docs/HANDOFF-CONTRACT.md`): `csm:handoff:v1` (chart → Pro,
@@ -32,7 +32,7 @@ Use the family name. Tab Translator Pro already uses all of them except "Chart s
 | Bring a file in | **Open** | One drop zone; the file type is read from its bytes (TTP `sniffFile`, Pro `sniffBinaryMusicExt`). The format list goes under "How it works". |
 | The chart | **Chart** | Views are tabs on the chart (TTP: Chart · Grid · Tab · Lyrics; Pro: Fake book · Slash-Rhythm · Tab · Lyrics). |
 | Editing | **Edit** | A toggle on the chart, not a place of its own. |
-| The app's own job | **Listen** (TTP) / **Perform** (Pro) | The one place that differs between apps. |
+| The app's own job | **Listen** (TTP) / **Write** (Chord Sheet Maker) / **Perform** (Pro) | The one place that differs between apps. Write is the hand editor (notation + tab, MIDI in/out); in TTP and Pro, editing stays an **Edit** toggle on the chart. |
 | Saved songs | **Library** | Songs + setlists (+ Backup in Pro). |
 | Send or save out | **Share** | One sheet, grouped by what each row is for (§3). Not "Export". |
 | Chart look | **Chart settings** | Sliders icon on the chart toolbar; groups differ per app. |
@@ -40,7 +40,7 @@ Use the family name. Tab Translator Pro already uses all of them except "Chart s
 | Messages | **Toast** | Undo on anything destructive. No `alert` / `confirm` / `prompt`. |
 | Rare tools | **Tools** (Pro) / folded **Advanced** (inside a sheet) | Grouped by job, never a global "power mode" and never behind a PIN. |
 
-**Places on screen, every app:** Open · Chart · (Listen or Perform) · Library. Bottom bar below
+**Places on screen, every app:** Open · Chart · (Listen, Write or Perform) · Library. Bottom bar below
 1024 px, left rail at 1024 px and up. Pro's Capture → Open, Prepare → Chart, Perform stays,
 Setlist moves to Library. **Decided by the owner, 2026-11-29.**
 
@@ -74,7 +74,8 @@ Open) · Quiet (regular weight, everything else) · Transport (ink pill, playbac
 
 **Icons:** one inline stroke-SVG set (24 px box, 2 px stroke, round caps and joins), the same
 path data in every repo. No emoji as icons. Core set: Open, Chart, Listen, Perform, Library,
-Share, Chart settings, Tuner, Play, Loop, Close, Tools.
+Share, Chart settings, Tuner, Play, Loop, Close, Tools, Write. Path data lives in Pro's
+`icons.js` (`PATHS`) and is copied verbatim to the lab's `src/shell/icons.ts`; TTP takes the same paths.
 
 **Motion and cost (iPad/iPhone first):** 120 ms on interface elements only; transform and
 opacity only; off under `prefers-reduced-motion`. No `backdrop-filter`, animated shadows or
@@ -115,7 +116,9 @@ Each row says what it is for in one short line. Format names stay as accessible 
 | 6 | Pro | Polish: tiers, paper sheet, Stage theme, toasts instead of `confirm` / `prompt`, icon set ✅ 2026-11-30 |
 | 7 | Pro | Chord sheet (re-vendor `recognitionEngine.mjs` for `readChord` first) |
 | — | TTP | "⚙ Settings" → "Chart settings"; icons from the shared paths; toast naming Pro on a decode/link arrival |
-| — | Lab | Share order (§3); system font; shared icons |
+| W1 | Lab | Shell: Open · Chart places, one Share sheet (§3, adds Guitar Pro · MIDI · AlphaTex), Chart settings sheet, system font, shared icons, AlphaTab playback ✅ 2026-12-02 |
+| W2 | Lab | **Write**: cursor on the AlphaTab score, fret keypad, lengths, techniques, chord symbols, bars/repeats, undo, blank templates |
+| W3 | Lab | MIDI in: Web MIDI step entry + live take (Chrome/Edge/Firefox; Safari has no Web MIDI), MIDI file import, `csm:edit:v1` "Edit in Chord Sheet Maker" from TTP and Pro (contract change first) |
 
 ## 6. Checklist for any UI change
 

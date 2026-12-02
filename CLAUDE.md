@@ -9,27 +9,57 @@ Last updated: 2026-10-26
 These three repositories are **one product family** — a music-chart pipeline that
 shares a common GitHub Pages origin (`quantumq1981.github.io`), a versioned
 same-origin `localStorage` handoff contract, and **CSMPN** as its lingua franca.
-The family is **recognize → normalize → finish**:
+The family is **recognize → write → finish** (was "normalize" until 2026-12-02):
 
 | Repo | Role in the family | Stage |
 |------|--------------------|-------|
 | **Tab-Translator-Pro** | Recognition front-end — decodes tab / PDF / Guitar Pro (3–8 / GPX) / Power Tab / MusicXML into chord charts; exports CSMPN, CSML, ChordPro, ABC, MusicXML. | **Recognize** |
-| **chord-sheet-maker** | MusicXML normalizer & converter workbench — OSMD/AlphaTab in-browser rendering, MusicXML / MXL / Guitar Pro → ChordPro / CSMPN. The lab where parsing matures. | **Normalize** |
+| **chord-sheet-maker** | The family's **score & tab editor** (since 2026-12-02; was the converter workbench) — opens MusicXML / MXL / Guitar Pro / Power Tab / ChordPro, draws notation + tab with AlphaTab, plays it, shares Guitar Pro / MIDI / MusicXML / AlphaTex / ChordPro / CSMPN; hand editing (Write) and MIDI input next. | **Write** |
 | **chord-sheet-maker-pro** | The finishing app — fake-book layout, Slash-Rhythm View, audio playback, print/PDF, setlists; native CSMPN + ChordSlashML authoring. The stage. | **Finish** |
 
 **Shared rails:**
 - **CSMPN** (Chord Sheet Maker Pro Notation) is the canonical interchange text; ChordPro / MusicXML / CSML ride alongside.
 - **Same-origin localStorage handoff** — forward `csm:handoff:v1` (→ Pro, `?import=handoff`, optional `parts[]`), reverse `ttp:decode:v1` (→ Tab Translator, `?import=decode`, optional `intent: "link"` = open the score ready to link a recording) and lyrics `csm:lyrics:v1` (→ Pro Perform Lyrics, `?import=lyrics`). CSMPN may carry a `Tempo Map:` header. Versioned; any same-origin sender interoperable. Canonical spec: `docs/HANDOFF-CONTRACT.md` (lives in this repo).
 - All three are **client-side, iOS-Safari-first, zero-server** static web apps on GitHub Pages.
-- **Shared design rules — `docs/FAMILY-DESIGN.md`** (the same file in all three repos; change all three together). One name per thing (Open · Chart · Listen/Perform · Library, Share, Chart settings, chord sheet, toasts), two themes with one brand orange (Desk `#b8350f` / Stage `#ff6b35`), Share-sheet order, the cross-repo order of work and a checklist for every UI change. Family design canvas: https://claude.ai/artifact/V6cspD2hdxLg4nRr7UEy3Q (private). **Before any UI work in this repo, read it and check the change against the other two apps.**
+- **Shared design rules — `docs/FAMILY-DESIGN.md`** (the same file in all three repos; change all three together). One name per thing (Open · Chart · Listen/Write/Perform · Library, Share, Chart settings, chord sheet, toasts), two themes with one brand orange (Desk `#b8350f` / Stage `#ff6b35`), Share-sheet order, the cross-repo order of work and a checklist for every UI change. Family design canvas: https://claude.ai/artifact/V6cspD2hdxLg4nRr7UEy3Q (private). **Before any UI work in this repo, read it and check the change against the other two apps.**
 
-**This repo is the family's converter workbench / lab (the "normalize" stage).**
+**This repo is the family's score & tab editor (the "write" stage).** Design canvas:
+https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: three PRs — W1 shell ✅, W2 Write, W3 MIDI in
+(`docs/FAMILY-DESIGN.md` §5).
+
+## ▶ Phase W1 — the family shell (2026-12-02) — read first for UI work
+
+- **Places** `src/shell/places.ts`: Open · Chart now; Write (W2) and Library (later) are added to `BUILT_PLACES`
+  when they exist — never a placeholder screen. Place is a view over `appMode` (`empty` → Open); Open keeps the
+  chart mounted (`.chart-place[hidden]`), so OSMD/AlphaTab aren't redrawn. Bottom bar < 1024 px, left rail ≥ 1024 px.
+- **Share** `src/shell/shareModel.ts` (pure, tested) → `ShareSheet.tsx`; `runShare(id)` in App binds row ids to the
+  existing handlers. A row that can't work for the loaded file is left out. **A new export = a row id in
+  `shareModel.ts` (group + availability) + a `case` in `runShare`.** The old ~25 side-panel export buttons are gone.
+- **Chart settings** `settingsModel.ts` → the `<Sheet>` in App (Layout · Instrument · Print and PDF · folded Chord
+  text export · Sharps and flats · folded About this file). The toolbar spelling drives the text exports too
+  (`chordProUi.enharmonicStyle` follows `transposeEnharmonic`).
+- **Score exports** `src/services/scoreExport.ts` (pure, tested in Node): MIDI (format 1), Guitar Pro 7/8 (.gp),
+  AlphaTex — all AlphaTab 1.8 exporters. Source = the live `api.score` in the AlphaTab view, else parsed from the GP
+  bytes or the (transposed) MusicXML. Only real MusicXML counts (`diagnostics.isMusicXml`).
+- **Playback**: AlphaTab's player, switched on at the first ▶ (`alphaTabSettings.enablePlayer`, sound font
+  `public/soundfont/sonivox.sf3`); `onAlphaTabApiReady` wires play/pause/position.
+- **Worker fix (found here):** AlphaTab's bundled entry loads its worker and audio worklet from
+  `new URL('./alphaTab.worker.mjs', import.meta.url)` — i.e. `dist/assets/`. Nothing was there, so the request got
+  `index.html`: every render waited the 20 s timeout and fell back to the main thread, and the player could never
+  start. `vite.config.ts` `writeBundle` now copies `alphaTab.{core,worker,worklet}.mjs` into `dist/assets/`.
+  First render in headless Chromium: 20 s+ → ~0.6–1 s.
+- **Family look:** system font (`--ui-font`, Inter gone), violet accent retired (brand tint), stroke-SVG icons
+  `src/shell/icons.ts` (verbatim copy of Pro's `icons.js` PATHS — change both), 44 px targets under `pointer: coarse`.
+- Checked in Chromium at 390 / 820 / 1366 px (no overflow; Share → MIDI / .gp / ChordPro / AlphaTex / MusicXML
+  downloads; Play advances). **Device check pending:** iPhone/iPad Safari playback (audio unlock), print from Share.
+- Dead state left for later cleanup: `setChordProText`/`setCsmpnFakeBookText`/`setChartChordProText` etc. are now
+  setter-only (the panel textareas they fed are gone).
 
 ---
 
 ## Project Role
 
-This repo is the **MusicXML normalizer / converter workbench**. It ingests structured notation formats (MusicXML, MXL, Guitar Pro GP3/GP4/GP5/GPX, ChordPro, Ultimate Guitar, chords-over-words), renders scores in-browser via OpenSheetMusicDisplay (OSMD) and AlphaTab, and converts notation to ChordPro/CSMPN output. It is the safe place to develop and mature parsing/conversion logic before it feeds the Pro finishing app.
+*(Role before 2026-12-02 — still true of the importers and converters:)* This repo was the **MusicXML normalizer / converter workbench**. It ingests structured notation formats (MusicXML, MXL, Guitar Pro GP3/GP4/GP5/GPX, ChordPro, Ultimate Guitar, chords-over-words), renders scores in-browser via OpenSheetMusicDisplay (OSMD) and AlphaTab, and converts notation to ChordPro/CSMPN output. It is the safe place to develop and mature parsing/conversion logic before it feeds the Pro finishing app.
 
 ---
 
@@ -53,7 +83,8 @@ This repo is the **MusicXML normalizer / converter workbench**. It ingests struc
 ```
 src/
 ├── main.tsx                     Entry point
-├── App.tsx                      All app state, render orchestration, export logic (~2100 lines)
+├── App.tsx                      All app state, render orchestration, export logic (~2750 lines)
+├── shell/                       Family shell: places, Share/Chart settings sheets, icons (pure models tested)
 ├── styles.css                   UI + print media styles
 ├── models/
 │   └── ChordChartModel.ts       Token/Line/Section/Document data types
@@ -364,7 +395,7 @@ Backend: FastAPI at `backend/app/main.py` + Audiveris CLI
 ## State Architecture (`App.tsx`)
 
 ```
-AppMode: 'empty' | 'notation' | 'chord-chart' | 'tablature'
+AppMode: 'empty' | 'notation' | 'chord-chart' | 'tablature' | 'alphatab'
 
 Notation state:
   loadedXmlText, loadedFilename, isMxl, zoom, pdfPageSize

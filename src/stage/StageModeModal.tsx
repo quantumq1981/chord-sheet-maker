@@ -7,6 +7,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Icon from '../shell/Icon';
 import type { EnharmonicPreference } from '../renderers/ChordChart';
 import type { SourceFormat } from '../ingest/sniffFormat';
 import {
@@ -175,8 +176,8 @@ export default function StageModeModal({
     <div className="stage-modal-backdrop" role="dialog" aria-modal="true" aria-label="Stage Mode" onClick={onClose}>
       <div className="stage-modal" onClick={(e) => e.stopPropagation()}>
         <header className="stage-modal__bar">
-          <h2 className="stage-modal__title">🎤 Stage Mode — Lyrics Only</h2>
-          <button type="button" className="stage-modal__close" onClick={onClose} aria-label="Close">✕</button>
+          <h2 className="stage-modal__title">Lyrics for the stage</h2>
+          <button type="button" className="stage-modal__close" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
         </header>
 
         <div className="stage-modal__controls">
