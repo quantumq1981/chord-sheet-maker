@@ -25,7 +25,8 @@ The family is **recognize → write → finish** (was "normalize" until 2026-12-
 
 **This repo is the family's score & tab editor (the "write" stage).** Design canvas:
 https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras, W3 MIDI in
-(`docs/FAMILY-DESIGN.md` §5).
+(`docs/FAMILY-DESIGN.md` §5). **Session handoff (state, gotchas, open items, how to verify):
+`docs/SESSION-HANDOFF-AND-INTEGRATION.md` → "Start here".**
 
 ## ▶ Phase W1 — the family shell (2026-12-02) — read first for UI work
 
