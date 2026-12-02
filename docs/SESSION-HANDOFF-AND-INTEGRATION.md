@@ -48,13 +48,12 @@ whatever it can't hold yet; Done loads the edited score back into Chart as `<tit
 2. **W2b — Write extras** (next PR, plan in `FAMILY-DESIGN.md` §5):
    - Techniques: the model already carries `fx` (h, v, pm, lr, g, ac, hac, st, nh) — add a technique row to the keypad
      and ops to toggle them; then bends, slides, grace notes (currently counted as "not editable").
-   - Chord symbols: `EditBeat.chord` exists and is written as `{ch "…"}` — add an editor. **Decided 2026-12-02:**
-     use the family chord grammar. Chord Sheet Maker Pro and Tab Translator Pro already read chord names with
-     identical code, governed by `docs/CHORD-GRAMMAR.md` in those repos. The grammar is changed only in TTP first,
-     then copied to Pro (`scripts/sync-chord-grammar.mjs`), with two SHA-256 hashes in that doc and a shared test
-     list; either repo's tests fail if the copies drift. This repo would be a **third** copy: vendor the module,
-     the doc and the test list unchanged, and add the same hash check. That adds a step to the sync process, so
-     agree the process change with the owner and make it in all three repos together before writing the editor.
+   - Chord symbols: `EditBeat.chord` exists and is written as `{ch "…"}` — add an editor. **Decided and set up
+     2026-12-02:** the family chord grammar is in this repo as a third byte-identical copy
+     (`src/chordGrammar/`, `docs/CHORD-GRAMMAR.md`, `chord-grammar-cases.json`; see CLAUDE.md). The editor reads
+     what the user types with `parseChordName` and stores `formatChordName` (the family spelling); a name that
+     doesn't parse is refused with the grammar's error, never stored as-is. Moving the older readers
+     (`chordSymbolParser`, `transposeChord`, chord-chart detection) onto it is separate work, one at a time.
    - Repeats, endings, sections, meter and key changes (per bar; `timeSig` is already per bar), tuning and capo
      per track. Each needs a model field, a `toAlphaTex` line, a `fromAlphaTab` read and a round-trip test.
    - Second voices: **decided 2026-12-02 — read-only.** W2b doesn't edit voice 2, but it must stop *dropping* it:

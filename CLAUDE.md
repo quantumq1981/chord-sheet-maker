@@ -92,9 +92,25 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   score tap now blurs the title (iOS kept the keyboard up). iPad only in emulated Chromium so far; audio and print
   still need a real device (see the handoff doc, Open items 1).
 - **W2b decisions (owner, 2026-12-02):** second voices stay **read-only**, but are carried through unchanged rather
-  than dropped. Chord symbols use the **family chord grammar** (`docs/CHORD-GRAMMAR.md` in TTP and Pro, changed
-  in TTP first and hash-checked). This repo joins as a third copy. Details are in the handoff doc, Open items 2.
+  than dropped. Chord symbols use the **family chord grammar** — see the section below.
 - The corpus round-trip test has a 60 s budget (it runs ~5 s on CI runners and tripped vitest's 5 s default).
+
+## ▶ Family chord grammar — third copy (2026-12-02)
+
+**Read `docs/CHORD-GRAMMAR.md` (byte-identical in TTP, CSMP and this repo) before touching how a chord NAME is read
+or written.** All three apps read chord names with the same block of code; this repo got it on 2026-12-02.
+- `src/chordGrammar/chordGrammar.js` is **generated**, never hand-edited: `node scripts/sync-chord-grammar.mjs --ttp
+  <Tab-Translator-Pro root>` wraps TTP's `engine.tsx` block as an ES module (named exports + default
+  `CHORD_GRAMMAR`); `--check` verifies. Types: `chordGrammar.d.ts`. `chord-grammar-cases.json` (167 cases) is copied
+  unchanged.
+- Guard `src/chordGrammar/__tests__/chordGrammar.test.ts`: block and cases SHA-256 = the doc's pins, the file is
+  exactly the generated wrapper, every conformance / strict / format case; with sibling `Tab-Translator-Pro` or
+  `chord-sheet-maker-pro` checkouts next to this one, their block, cases and doc must match byte for byte. TTP's
+  and CSMP's grammar tests check this repo the same way; the contract skill (in CSMP) takes `--csm <this root>`.
+  Mutation-tested: one changed byte fails all three repos' tests and the contract.
+- **Changing the grammar** happens in TTP first — never here. Then sync CSMP and this repo, re-pin, copy doc + cases.
+- **Not routed yet:** `chordSymbolParser.ts`, `transposeChord` (ChordChart), chord-chart detection in
+  `chordProParser.ts` still use their own code. First user of the grammar: Write's chord-symbol editor (W2b).
 
 ## Project Role
 
