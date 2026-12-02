@@ -56,6 +56,13 @@ describe('share sheet', () => {
       for (const r of g.rows) expect(r.hint.length).toBeGreaterThan(5);
     }
   });
+  it('keeps print and drawing exports for a Power Tab file (tab, no score)', () => {
+    const g = ids(caps({ mode: 'tablature', hasTab: true }));
+    expect(g).toEqual([
+      ['quick', ['print', 'pdf', 'image']],
+      ['advanced', ['svg']],
+    ]);
+  });
   it('is empty with nothing loaded', () => {
     expect(buildShareGroups(caps({}))).toEqual([]);
   });

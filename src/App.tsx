@@ -2032,9 +2032,10 @@ else{window.addEventListener('load',go,{once:true});}
   const hasGp = Boolean(gpFileBuffer);
   const hasChart = appMode === 'chord-chart' && Boolean(chartDocument);
   const hasChordText = hasChart || hasXml || (hasGp && Boolean(gpChordProText));
+  const hasTab = appMode === 'tablature' && Boolean(tabScoreData?.measures.length);
   const shareGroups = useMemo(
-    () => (chartMode ? buildShareGroups({ mode: chartMode, hasXml, hasGp, hasChart, hasChordText }) : []),
-    [chartMode, hasXml, hasGp, hasChart, hasChordText],
+    () => (chartMode ? buildShareGroups({ mode: chartMode, hasXml, hasGp, hasChart, hasChordText, hasTab }) : []),
+    [chartMode, hasXml, hasGp, hasChart, hasChordText, hasTab],
   );
   const settingsGroups = useMemo(
     () => (chartMode ? settingsGroupsFor(chartMode, hasChordText) : []),
@@ -2243,6 +2244,7 @@ else{window.addEventListener('load',go,{once:true});}
         {place === 'open' && (
           <section className="open-place" aria-labelledby="open-title">
             <h1 id="open-title" className="open-place__title">Open a score or a chart</h1>
+            {renderError && <div className="error-banner" role="alert">{renderError}</div>}
             <label
               className={`open-drop ${isDragging ? 'dragging' : ''}`}
               onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}

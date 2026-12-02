@@ -28,6 +28,8 @@ export interface ShareCaps {
   hasChart: boolean;
   /** Chord text can be made (chart, MusicXML, or chords found in the Guitar Pro file). */
   hasChordText: boolean;
+  /** Drawn tab with no score behind it (a Power Tab file): can be printed and drawn, not converted. */
+  hasTab?: boolean;
 }
 
 const ROW: Record<ShareRowId, Omit<ShareRow, 'id'>> = {
@@ -51,7 +53,7 @@ const ROW: Record<ShareRowId, Omit<ShareRow, 'id'>> = {
 
 function availability(c: ShareCaps): Record<ShareRowId, boolean> {
   const hasScore = c.hasXml || c.hasGp;
-  const anything = c.hasChart || hasScore;
+  const anything = c.hasChart || hasScore || Boolean(c.hasTab);
   const drawn = c.mode !== 'chord-chart';
   return {
     pro: c.hasChart || c.hasXml || (c.hasGp && c.hasChordText),
@@ -60,7 +62,7 @@ function availability(c: ShareCaps): Record<ShareRowId, boolean> {
     image: drawn && anything,
     copy: c.hasChordText,
     link: hasScore,
-    stage: anything,
+    stage: c.hasChart || hasScore,
     gp: hasScore,
     midi: hasScore,
     musicxml: c.hasXml,
