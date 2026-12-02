@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-10-26
+Last updated: 2026-12-02
 
 ---
 
@@ -14,7 +14,7 @@ The family is **recognize → write → finish** (was "normalize" until 2026-12-
 | Repo | Role in the family | Stage |
 |------|--------------------|-------|
 | **Tab-Translator-Pro** | Recognition front-end — decodes tab / PDF / Guitar Pro (3–8 / GPX) / Power Tab / MusicXML into chord charts; exports CSMPN, CSML, ChordPro, ABC, MusicXML. | **Recognize** |
-| **chord-sheet-maker** | The family's **score & tab editor** (since 2026-12-02; was the converter workbench) — opens MusicXML / MXL / Guitar Pro / Power Tab / ChordPro, draws notation + tab with AlphaTab, plays it, shares Guitar Pro / MIDI / MusicXML / AlphaTex / ChordPro / CSMPN; hand editing (Write) and MIDI input next. | **Write** |
+| **chord-sheet-maker** | The family's **score & tab editor** (since 2026-12-02; was the converter workbench) — opens MusicXML / MXL / Guitar Pro / Power Tab / ChordPro, draws notation + tab with AlphaTab, plays it, edits tab by hand (Write: cursor, fret keypad, lengths, bars, undo), shares Guitar Pro / MIDI / MusicXML / AlphaTex / ChordPro / CSMPN; Write extras and MIDI input next. | **Write** |
 | **chord-sheet-maker-pro** | The finishing app — fake-book layout, Slash-Rhythm View, audio playback, print/PDF, setlists; native CSMPN + ChordSlashML authoring. The stage. | **Finish** |
 
 **Shared rails:**
@@ -24,12 +24,12 @@ The family is **recognize → write → finish** (was "normalize" until 2026-12-
 - **Shared design rules — `docs/FAMILY-DESIGN.md`** (the same file in all three repos; change all three together). One name per thing (Open · Chart · Listen/Write/Perform · Library, Share, Chart settings, chord sheet, toasts), two themes with one brand orange (Desk `#b8350f` / Stage `#ff6b35`), Share-sheet order, the cross-repo order of work and a checklist for every UI change. Family design canvas: https://claude.ai/artifact/V6cspD2hdxLg4nRr7UEy3Q (private). **Before any UI work in this repo, read it and check the change against the other two apps.**
 
 **This repo is the family's score & tab editor (the "write" stage).** Design canvas:
-https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: three PRs — W1 shell ✅, W2 Write, W3 MIDI in
+https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras, W3 MIDI in
 (`docs/FAMILY-DESIGN.md` §5).
 
 ## ▶ Phase W1 — the family shell (2026-12-02) — read first for UI work
 
-- **Places** `src/shell/places.ts`: Open · Chart now; Write (W2) and Library (later) are added to `BUILT_PLACES`
+- **Places** `src/shell/places.ts`: Open · Chart · Write (W2a); Library (later) is added to `BUILT_PLACES`
   when they exist — never a placeholder screen. Place is a view over `appMode` (`empty` → Open); Open keeps the
   chart mounted (`.chart-place[hidden]`), so OSMD/AlphaTab aren't redrawn. Bottom bar < 1024 px, left rail ≥ 1024 px.
 - **Share** `src/shell/shareModel.ts` (pure, tested) → `ShareSheet.tsx`; `runShare(id)` in App binds row ids to the
@@ -56,6 +56,38 @@ https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: three PRs —
   setter-only (the panel textareas they fed are gone).
 
 ---
+
+## ▶ Phase W2a — the Write place (2026-12-02) — read first for editing work
+
+Hand editing of tab, built as **our own model rendered through AlphaTex** (AlphaTab has no editor):
+- **Pure core in `src/write/`** (headless, vitest): `model.ts` (EditScore/Track/Bar/Beat/Note; **string 0 = lowest**,
+  tuning MIDI low → high; time in ticks, 960 per quarter; `fx` carries simple techniques, `chord` the chord name),
+  `ops.ts` (every op `(score, cursor, …) → { score, cursor, error? }`, never mutates, shares untouched bars; an op
+  that can't be done returns the SAME score + an error), `history.ts` (snapshot undo/redo, 200), `templates.ts`,
+  `fromAlphaTab.ts` (any AlphaTab Score → model; what it can't hold is COUNTED in `dropped`, shown as a toast),
+  `toAlphaTex.ts` (model → AlphaTex → Score / GP7 bytes), `view.ts` (string buttons, tap → string, persistence).
+- **Bar-sum rule:** no op makes a bar longer than its meter. Shortening puts rests straight after the beat; lengthening
+  uses the following rests and is refused when a note is in the way; insert beat takes room from the bar's end.
+- **AlphaTab conventions (measured):** Note.string 1 = LOWEST string; staff.tuning is HIGH → low; AlphaTex string 1 =
+  HIGHEST. Dead notes keep their fret as `fret.str{x}` (a bare `x.str` loses it). A tuplet with num = den (GP's 4:4)
+  is no tuplet; others are `{tu n}` or `{tu (n d)}`. `\hideDynamics` is written (the model has no dynamics).
+  A tied note's fret is rewritten by AlphaTab from its origin.
+- **Round trip:** every GP3/4/5/GP/GPX in `src/` → model → AlphaTex → AlphaTab → model: 63,494 beats, 1 differs (a tie
+  with nothing to tie to), and the second trip is exact (tested). Bends, slides, grace notes, second voices and
+  string-less tracks are not editable yet (W2b) and are reported, never silently dropped.
+- **UI `WritePlace.tsx`:** Write is in `BUILT_PLACES`; `currentPlace(appMode, choice)` (Write and Open work with no
+  file). The score goes to the shared `AlphaTabRenderer` as **GP7 bytes** (`fileBytes`, the proven worker path) with
+  `includeNoteBounds`; the cursor is an overlay from `api.boundsLookup` (placed again on `postRenderFinished`, when
+  a worker render's bounds arrive). Tap = `getBeatAtPos` / `getNoteAtPos`. Keypad: strings (high → low), 0–9 with a
+  600 ms two-digit window, lengths, dot, rest, insert/delete beat and bar; keyboard: digits, arrows, Backspace, r, .,
+  +/−, ⌘Z / ⇧⌘Z. Docked at the bottom under 1024 px. Work persists in `localStorage["csm:write:v1"]`.
+- **Ways in/out:** Chart toolbar **Edit** (`editChart` in App → `fromAlphaTab(scoreForExport())` → seed); Write's empty
+  state / New menu (templates); **Done** loads the edited score into Chart as `<title>.gp` (`loadFile`), so every
+  Share row works on edited scores. A new seed or New keeps the old work behind the toast's Undo.
+- `shell/audioSession.ts` (counted claim/release of the iOS "playback" session) is used by App's player and Write's.
+- Checked in Chromium at 390 / 820 / 1366 px (Peg: Edit → type 7 → undo → tap → insert bar → Done → Share .gp; blank
+  bass tab → play from cursor → reload keeps the work). Re-render after an edit ≈ 0.4 s on Peg. **Device check
+  pending:** tap accuracy, docked keypad, and that no on-screen keyboard opens (only the title field takes text).
 
 ## Project Role
 

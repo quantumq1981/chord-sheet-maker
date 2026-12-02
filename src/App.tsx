@@ -84,6 +84,11 @@ import PlacesNav from './shell/PlacesNav';
 import Sheet from './shell/Sheet';
 import ShareSheet from './shell/ShareSheet';
 import { currentPlace, type PlaceId } from './shell/places';
+import WritePlace, { type WriteSeed } from './write/WritePlace';
+import { claimPlayback, releasePlayback } from './shell/audioSession';
+import { droppedSummary, fromAlphaTab } from './write/fromAlphaTab';
+import { editToGpBytes } from './write/toAlphaTex';
+import type { EditScore } from './write/model';
 import { buildShareGroups, type ShareRowId } from './shell/shareModel';
 import { settingsGroupsFor } from './shell/settingsModel';
 import {
@@ -657,7 +662,8 @@ export default function App() {
   const [alphaTabNotePositions, setAlphaTabNotePositions] = useState<NotePositionMap[]>([]);
   const [alphaTabFullscreen, setAlphaTabFullscreen] = useState(false);
   // ── Shell: places, Share sheet, Chart settings, playback ──
-  const [wantsOpen, setWantsOpen] = useState(false);
+  const [placeChoice, setPlaceChoice] = useState<PlaceId>('chart');
+  const [writeSeed, setWriteSeed] = useState<WriteSeed | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const alphaTabApiRef = useRef<alphaTabNS.AlphaTabApi | null>(null);
@@ -2018,9 +2024,9 @@ else{window.addEventListener('load',go,{once:true});}
 
   // ─── Shell (FAMILY-DESIGN.md): places, Share sheet, Chart settings, playback ───
 
-  const place: PlaceId = currentPlace(appMode, wantsOpen);
+  const place: PlaceId = currentPlace(appMode, placeChoice);
   // A newly loaded file always lands on its chart.
-  useEffect(() => { setWantsOpen(false); setShareOpen(false); setSettingsOpen(false); }, [loadedFilename]);
+  useEffect(() => { setPlaceChoice('chart'); setShareOpen(false); setSettingsOpen(false); }, [loadedFilename]);
   // One spelling choice: the toolbar's sharps/flats also spells the chord text exports.
   useEffect(() => {
     setChordProUi((p) => (p.enharmonicStyle === transposeEnharmonic ? p : { ...p, enharmonicStyle: transposeEnharmonic }));
@@ -2081,6 +2087,35 @@ else{window.addEventListener('load',go,{once:true});}
     if (loadedXmlText) return loadScoreFromMusicXml(loadedXmlText);
     throw new Error('Load a MusicXML or Guitar Pro score first.');
   }, [appMode, gpFileBuffer, loadedXmlText]);
+
+  // ─── Write (Phase W2a): Chart → Edit, and Done back to Chart ───
+  const canEditScore = Boolean(gpFileBuffer) || (Boolean(loadedXmlText) && diagnostics?.isMusicXml !== false);
+  const editChart = useCallback(() => {
+    try {
+      const r = fromAlphaTab(scoreForExport());
+      if (!r.score.tracks.length) {
+        showExportError('This score has no guitar or bass track to edit as tab.');
+        return;
+      }
+      if (!r.score.title || r.score.title === 'Untitled') r.score.title = getBaseFilename(loadedFilename) || 'Untitled';
+      setWriteSeed({ score: r.score, note: droppedSummary(r.dropped) || `Editing ${r.score.title}.`, nonce: Date.now() });
+      setPlaceChoice('write');
+    } catch (e) {
+      showExportError(e instanceof Error ? e.message : String(e));
+    }
+  }, [scoreForExport, showExportError, loadedFilename]);
+  const writeDone = useCallback(async (score: EditScore) => {
+    try {
+      const stem = (score.title || 'Untitled').replace(/[^\w\- ]+/g, '').trim() || 'Untitled';
+      const bytes = editToGpBytes(score);
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      await loadFile(new File([copy.buffer], `${stem}.gp`, { type: 'application/octet-stream' }));
+      setPlaceChoice('chart');
+    } catch (e) {
+      showExportError(e instanceof Error ? e.message : String(e));
+    }
+  }, [loadFile, showExportError]);
 
   const downloadBytes = useCallback((bytes: Uint8Array, type: string, filename: string, done: string) => {
     const copy = new Uint8Array(bytes.byteLength);
@@ -2167,18 +2202,17 @@ else{window.addEventListener('load',go,{once:true});}
   };
   // iOS: Safari's default audio session is muted by the ring/silent switch. Every output player in the
   // family claims "playback" while it sounds and gives the previous type back afterwards.
-  const audioSessionRef = useRef<string | null>(null);
+  // shell/audioSession.ts counts claims, so the chart's player and Write's can overlap.
+  const audioSessionHeldRef = useRef(false);
   const claimAudioSession = useCallback(() => {
-    const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
-    if (!session || audioSessionRef.current !== null) return;
-    audioSessionRef.current = session.type;
-    try { session.type = 'playback'; } catch { audioSessionRef.current = null; }
+    if (audioSessionHeldRef.current) return;
+    audioSessionHeldRef.current = true;
+    claimPlayback();
   }, []);
   const releaseAudioSession = useCallback(() => {
-    const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
-    if (!session || audioSessionRef.current === null) return;
-    try { session.type = audioSessionRef.current; } catch { /* ignore */ }
-    audioSessionRef.current = null;
+    if (!audioSessionHeldRef.current) return;
+    audioSessionHeldRef.current = false;
+    releasePlayback();
   }, []);
   const onAlphaTabApiReady = useCallback((api: alphaTabNS.AlphaTabApi) => {
     alphaTabApiRef.current = api;
@@ -2236,7 +2270,7 @@ else{window.addEventListener('load',go,{once:true});}
       <PlacesNav
         current={place}
         chartReady={appMode !== 'empty'}
-        onGo={(p) => setWantsOpen(p === 'open')}
+        onGo={setPlaceChoice}
       />
 
       <div className="app-main">
@@ -2257,7 +2291,7 @@ else{window.addEventListener('load',go,{once:true});}
               <input type="file" accept={FILE_INPUT_ACCEPT} onChange={onFileInput} />
             </label>
             {appMode !== 'empty' && (
-              <button type="button" className="btn-quiet open-place__back" onClick={() => setWantsOpen(false)}>
+              <button type="button" className="btn-quiet open-place__back" onClick={() => setPlaceChoice('chart')}>
                 Back to {chartTitle}
               </button>
             )}
@@ -2402,6 +2436,12 @@ else{window.addEventListener('load',go,{once:true});}
                 </div>
               )}
 
+              {canEditScore && (
+                <button type="button" className="btn-quiet btn-edit" onClick={editChart}>
+                  <Icon name="write" size={18} />
+                  Edit
+                </button>
+              )}
               <button type="button" className="icon-btn icon-btn--outline" aria-label="Chart settings" onClick={() => setSettingsOpen(true)}>
                 <Icon name="settings" />
               </button>
@@ -2518,6 +2558,18 @@ else{window.addEventListener('load',go,{once:true});}
             )}
           </main>
         </div>
+
+        {/* ── Write ── */}
+        {place === 'write' && (
+          <WritePlace
+            active={place === 'write'}
+            seed={writeSeed}
+            canEditChart={canEditScore}
+            onEditChart={editChart}
+            onDone={(score) => void writeDone(score)}
+            onSeedUsed={() => setWriteSeed(null)}
+          />
+        )}
 
         {exportFeedback && (
           <p role="status" className={`status-line export-feedback ${exportFeedback.type}`}>{exportFeedback.message}</p>

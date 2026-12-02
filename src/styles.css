@@ -2147,3 +2147,74 @@ details.share-group > summary,
 .settings-group .export-label { font-size: 14px; color: var(--text); margin-top: var(--space-2); display: block; }
 .settings-group select { min-height: 40px; width: 100%; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font: 15px var(--ui-font); color: var(--text); }
 .settings-group .setting-row select { width: auto; }
+
+/* ─── Write place (Phase W2a) ─────────────────────────────────────────────── */
+.write-place { display: flex; flex-direction: column; min-height: 0; width: 100%; }
+.write-place--empty { max-width: 880px; margin: 0 auto; padding: var(--space-8) var(--space-4); gap: var(--space-4); }
+.write-intro { margin: 0; color: var(--text-muted); font-size: 15px; line-height: 1.5; }
+.write-start { align-self: flex-start; display: inline-flex; gap: var(--space-2); align-items: center; }
+.write-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-2); }
+.write-template { justify-content: flex-start; border: 1px solid var(--line); background: var(--surface); }
+.write-title {
+  font: 600 17px var(--ui-font); color: var(--text); background: transparent;
+  border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; min-width: 0; width: min(40vw, 320px);
+}
+.write-title:hover, .write-title:focus { border-color: var(--line); background: var(--surface); }
+.write-bar select { height: 36px; border: 1px solid var(--line); border-radius: 8px; padding: 0 8px; font: 14px var(--ui-font); background: var(--surface); color: var(--text); }
+.write-more { position: relative; }
+.write-more > summary { list-style: none; cursor: pointer; }
+.write-more > summary::-webkit-details-marker { display: none; }
+.write-more__menu {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; display: flex; flex-direction: column;
+  min-width: 220px; padding: 6px; background: var(--chrome); border: 1px solid var(--line); border-radius: 12px;
+}
+.write-more__menu .btn-quiet { justify-content: flex-start; }
+.write-place .status-line { display: flex; align-items: center; gap: var(--space-2); }
+.write-place .status-line .btn-quiet { margin-left: auto; }
+
+.write-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-3); padding: var(--space-3); align-items: start; }
+.write-score { position: relative; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; touch-action: manipulation; }
+.write-cursor {
+  position: absolute; pointer-events: none; border-radius: 4px;
+  background: color-mix(in srgb, var(--brand) 7%, transparent); outline: 1px solid var(--brand-border);
+}
+/* A ring around the cursor's string: the fret number inside stays readable. */
+.write-cursor__string {
+  position: absolute; left: 0; right: 0; transform: translateY(-50%);
+  border: 2px solid var(--brand); border-radius: 6px; background: transparent;
+}
+
+.write-pad {
+  position: sticky; top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2);
+  padding: var(--space-3); background: var(--chrome); border: 1px solid var(--line); border-radius: 12px;
+}
+.write-pad__where { margin: 0; font-size: 14px; font-weight: 600; }
+.write-pad__hint { margin: 0; font-size: 12px; color: var(--text-muted); }
+.write-strings { display: grid; grid-template-columns: repeat(auto-fit, minmax(36px, 1fr)); gap: 4px; }
+.write-digits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.write-lengths { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.write-key {
+  min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
+  font: 600 18px var(--ui-font); color: var(--text); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 10px; cursor: pointer;
+}
+.write-key:active { transform: scale(0.96); }
+.write-key--on { background: var(--text); color: var(--chrome); border-color: var(--text); }
+.write-strings .write-key { font-size: 15px; }
+.write-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.write-actions .btn-quiet { justify-content: center; border: 1px solid var(--line); background: var(--surface); }
+
+/* Phones and iPad portrait: the keypad docks at the bottom like a keyboard. */
+@media (max-width: 1023px) {
+  .write-body { grid-template-columns: 1fr; padding: var(--space-2); padding-bottom: 0; }
+  .write-pad {
+    position: sticky; top: auto; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 15;
+    border-radius: 14px 14px 0 0; padding: var(--space-2);
+  }
+  .write-digits { grid-template-columns: repeat(6, 1fr); }
+  .write-actions { grid-template-columns: repeat(3, 1fr); }
+  .write-pad__hint { display: none; }
+  .write-title { width: 46vw; }
+}
+@media (prefers-reduced-motion: reduce) { .write-key:active { transform: none; } }
+@media print { .write-pad, .write-bar, .write-cursor { display: none !important; } }

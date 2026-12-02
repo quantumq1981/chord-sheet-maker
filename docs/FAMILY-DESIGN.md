@@ -14,7 +14,7 @@ change in one app is checked against the other two before it ships.
 | App | Stage | Theme | Redesign status (2026-11-29) |
 |---|---|---|---|
 | Tab Translator Pro | Recognize | Stage (dark) | Built, steps 1–5 (`docs/UX-REVIEW-2026-11-26.md`, canvas https://claude.ai/artifact/7j9FDiGxFMAkbxWX2kmJHE) |
-| Chord Sheet Maker | **Write** — the family's score & tab editor (was "the lab") | Desk (light) | Phase 1 shell built 2026-12-02; Write + MIDI in next. Canvas https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs |
+| Chord Sheet Maker | **Write** — the family's score & tab editor (was "the lab") | Desk (light) | Shell (W1) and hand editing (W2a) built 2026-12-02; notation extras + MIDI in next. Canvas https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs |
 | Chord Sheet Maker Pro | Finish (the stage) | Desk + planned Stage | Quick fixes in PR #387; phases 2–6 in `docs/UI-REDESIGN-HANDOFF.md` (Pro repo), canvas https://claude.ai/artifact/5rGqwUibb4sHQ81qMrzKJ9 |
 
 Handoffs (spec: `chord-sheet-maker/docs/HANDOFF-CONTRACT.md`): `csm:handoff:v1` (chart → Pro,
@@ -117,7 +117,8 @@ Each row says what it is for in one short line. Format names stay as accessible 
 | 7 | Pro | Chord sheet (re-vendor `recognitionEngine.mjs` for `readChord` first) |
 | — | TTP | "⚙ Settings" → "Chart settings"; icons from the shared paths; toast naming Pro on a decode/link arrival |
 | W1 | Lab | Shell: Open · Chart places, one Share sheet (§3, adds Guitar Pro · MIDI · AlphaTex), Chart settings sheet, system font, shared icons, AlphaTab playback ✅ 2026-12-02 |
-| W2 | Lab | **Write**: cursor on the AlphaTab score, fret keypad, lengths, techniques, chord symbols, bars/repeats, undo, blank templates |
+| W2a | Lab | **Write**: the Write place — cursor on the AlphaTab score, fret keypad (two-digit frets), lengths and dots, rests, insert/delete beats and bars, undo/redo, blank templates (guitar, Drop D, 7-string, bass), Chart → Edit and Done → Chart ✅ 2026-12-02 |
+| W2b | Lab | Write extras: techniques, chord symbols, repeats and endings, sections, meter/key changes, tuning and capo per track |
 | W3 | Lab | MIDI in: Web MIDI step entry + live take (Chrome/Edge/Firefox; Safari has no Web MIDI), MIDI file import, `csm:edit:v1` "Edit in Chord Sheet Maker" from TTP and Pro (contract change first) |
 
 ## 6. Checklist for any UI change
