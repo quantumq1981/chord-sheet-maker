@@ -126,8 +126,14 @@ export function buildBackup(songs: SongRecord[], setlists: Setlist[], now = Date
   return JSON.stringify({ app: APP, kind: 'library', v: 1, exportedAt: stamp(now), songs, setlists });
 }
 
-/** A backup file's songs and setlists (bad records skipped), or why it can't be read. */
-export function parseBackup(text: string): { songs: SongRecord[]; setlists: Setlist[] } | { error: string } {
+/** Any date `Date.parse` reads, as an ISO string (so records sort and compare by time, not by how a date was written). */
+const iso = (d: string) => new Date(Date.parse(d)).toISOString();
+
+/**
+ * A backup file's songs and setlists, or why it can't be read. Records that aren't songs or
+ * setlists are left out and counted in `skipped`; dates are rewritten as ISO strings.
+ */
+export function parseBackup(text: string): { songs: SongRecord[]; setlists: Setlist[]; skipped: number } | { error: string } {
   let o: { app?: unknown; kind?: unknown; v?: unknown; songs?: unknown; setlists?: unknown };
   try {
     o = JSON.parse(text);
@@ -136,7 +142,9 @@ export function parseBackup(text: string): { songs: SongRecord[]; setlists: Setl
   }
   if (!o || o.app !== APP || o.kind !== 'library') return { error: 'This file is not a Chord Sheet Maker library backup.' };
   if (o.v !== 1) return { error: 'This backup was made by a newer version of Chord Sheet Maker.' };
-  const songs = Array.isArray(o.songs) ? o.songs.filter(isSongRecord) : [];
-  const setlists = Array.isArray(o.setlists) ? o.setlists.filter(isSetlist) : [];
-  return { songs, setlists };
+  const rawSongs: unknown[] = Array.isArray(o.songs) ? o.songs : [];
+  const rawSets: unknown[] = Array.isArray(o.setlists) ? o.setlists : [];
+  const songs = rawSongs.filter(isSongRecord).map((r) => ({ ...r, createdAt: iso(r.createdAt), updatedAt: iso(r.updatedAt) }));
+  const setlists = rawSets.filter(isSetlist).map((l) => ({ ...l, createdAt: iso(l.createdAt), updatedAt: iso(l.updatedAt) }));
+  return { songs, setlists, skipped: rawSongs.length - songs.length + rawSets.length - setlists.length };
 }

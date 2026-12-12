@@ -27,11 +27,23 @@ export interface RestoreUndo {
   addedSetlistIds: string[];
 }
 
+export interface RestoreResult {
+  added: number;
+  updated: number;
+  setlistsAdded: number;
+  setlistsUpdated: number;
+  /** Records in the file that weren't songs or setlists. */
+  skipped: number;
+  undo: RestoreUndo;
+}
+
 export interface LibraryState {
   songs: SongRecord[];
   setlists: Setlist[];
-  /** False when storage failed: songs live only until the page closes. */
+  /** False when storage couldn't be opened: songs live only until the page closes. */
   available: boolean;
+  /** The last write failed (e.g. storage full); earlier songs are still stored. Cleared by the next good write. */
+  writeFailed: boolean;
   loaded: boolean;
 }
 
@@ -48,7 +60,7 @@ export interface LibraryStore {
   putSetlist(l: Setlist): Promise<void>;
   deleteSetlist(id: string): Promise<void>;
   /** Merge a backup in, record by record (the newer copy of each wins). */
-  restore(text: string): Promise<{ added: number; updated: number; undo: RestoreUndo } | { error: string }>;
+  restore(text: string): Promise<RestoreResult | { error: string }>;
   undoRestore(u: RestoreUndo): Promise<void>;
 }
 
@@ -115,7 +127,7 @@ export function idbBackend(name = 'csm-library'): LibraryBackend {
 
 export function createLibraryStore(backend: LibraryBackend, opts: { now?: () => number } = {}): LibraryStore {
   const now = () => new Date((opts.now ?? Date.now)()).toISOString();
-  let state: LibraryState = { songs: [], setlists: [], available: true, loaded: false };
+  let state: LibraryState = { songs: [], setlists: [], available: true, writeFailed: false, loaded: false };
   const listeners = new Set<() => void>();
   const forgotten = new Set<string>();
   let chain: Promise<void> = Promise.resolve();
@@ -125,11 +137,16 @@ export function createLibraryStore(backend: LibraryBackend, opts: { now?: () => 
     state = { ...state, ...patch };
     for (const fn of [...listeners]) fn();
   };
-  /** Run backend writes in order; a failure marks the Library unavailable instead of throwing. */
+  /** Run backend writes in order; a failure is reported (writeFailed), never thrown, and the next good write clears it. */
   const write = (f: () => Promise<void>) => {
-    chain = chain.then(f).catch(() => { if (state.available) set({ available: false }); });
+    chain = chain.then(f).then(
+      () => { if (state.writeFailed) set({ writeFailed: false }); },
+      () => { if (!state.writeFailed) set({ writeFailed: true }); },
+    );
     return chain;
   };
+  /** `a` is a later time than `b` (dates compared as times, whatever their written form). */
+  const later = (a: string, b: string) => Date.parse(a) > Date.parse(b);
   const putSong = (r: SongRecord) => {
     set({ songs: [...state.songs.filter((s) => s.id !== r.id), r] });
     return write(() => backend.putSong(r));
@@ -196,20 +213,22 @@ export function createLibraryStore(backend: LibraryBackend, opts: { now?: () => 
       const undo: RestoreUndo = { songs: [], setlists: [], addedSongIds: [], addedSetlistIds: [] };
       let added = 0;
       let updated = 0;
+      let setlistsAdded = 0;
+      let setlistsUpdated = 0;
       for (const r of parsed.songs) {
         const old = state.songs.find((s) => s.id === r.id);
-        if (old && !(r.updatedAt > old.updatedAt)) continue;
+        if (old && !later(r.updatedAt, old.updatedAt)) continue;
         if (old) { undo.songs.push(old); updated++; } else { undo.addedSongIds.push(r.id); added++; }
         forgotten.delete(r.id);
         await putSong(r);
       }
       for (const l of parsed.setlists) {
         const old = state.setlists.find((x) => x.id === l.id);
-        if (old && !(l.updatedAt > old.updatedAt)) continue;
-        if (old) undo.setlists.push(old); else undo.addedSetlistIds.push(l.id);
+        if (old && !later(l.updatedAt, old.updatedAt)) continue;
+        if (old) { undo.setlists.push(old); setlistsUpdated++; } else { undo.addedSetlistIds.push(l.id); setlistsAdded++; }
         await putSetlist(l);
       }
-      return { added, updated, undo };
+      return { added, updated, setlistsAdded, setlistsUpdated, skipped: parsed.skipped, undo };
     },
     async undoRestore(u) {
       for (const id of u.addedSongIds) {

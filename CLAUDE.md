@@ -296,8 +296,9 @@ Design: `docs/superpowers/specs/2026-12-12-w4-library-design.md`; plan: `docs/su
   `src/library/model.ts` (`SongRecord`, `Setlist`, `newId`, `listSongs` newest-first + accent-folded search,
   setlist ops that never mutate, `buildBackup` / `parseBackup`; `isSongRecord` checks artist and every cursor field).
   `src/library/store.ts`: `createLibraryStore(backend)` — in-memory state + `subscribe` (React `useSyncExternalStore`),
-  writes to the backend **one at a time, in order**; a failing backend sets `available:false` and never throws
-  (Write keeps working; the Library shows a warning). `idbBackend('csm-library')` (stores `songs`, `setlists`, keyPath
+  writes to the backend **one at a time, in order** and never throws: storage that won't open sets `available:false`
+  ("this browser won't keep songs"); a single failed write sets `writeFailed` ("the last change couldn't be saved;
+  earlier songs are kept"), cleared by the next good write. Write keeps working either way. `idbBackend('csm-library')` (stores `songs`, `setlists`, keyPath
   `id`), `memoryBackend()` for tests. `saveWork` skips unchanged work (opening a song must not move it to the top);
   `deleteSong` forgets the id (a later autosave can't resurrect it) and removes it from setlists.
 - **Migration:** the old single slot `localStorage["csm:write:v1"]` (still Write's reload copy) now carries `id`
@@ -310,13 +311,17 @@ Design: `docs/superpowers/specs/2026-12-12-w4-library-design.md`; plan: `docs/su
   setlists) hide at once and commit when the Undo toast ends / is dismissed / the place is left. Setlists: New,
   rename, ▲ ▼ ✕, Play set, Delete. Back up = one `.json` (`app: 'chord-sheet-maker', kind: 'library', v: 1`). Restore
   merges **record by record** (newer `updatedAt` wins; never clears the stores, so songs another tab saved survive) and
-  returns a `RestoreUndo`: Undo puts back only what it touched. Pending deletes are committed before Restore, Play set
+  returns a `RestoreResult` (songs/setlists added and updated, `skipped` records, `undo`); the toast names all of them.
+  `parseBackup` rewrites dates as ISO and the store compares them as times (a hand-edited date can't pick the wrong copy).
+  Undo puts back only what it touched. Pending deletes are committed before Restore, Play set
   and opening a song. `load()` leaves out records that aren't songs/setlists. `syncWriteSlot`: the open song renamed or
   restored in the Library reaches Write's slot, so Write doesn't save the old copy back. The file input has **no `accept`** (iOS).
 - **Play set** (App `playSet {setlistId, index}`): the song → `editToGpBytes` → `loadFile` → Chart with a set bar
   "Name · 3 of 12 · ◀ Previous · Next ▶ · ✕". Any other file opened ends the set (`setFileRef` = the name it loaded).
 - Tests: `src/library/__tests__/model.test.ts` + `store.test.ts` (20 together), `view.test.ts` (id), places test. A fresh
-  whole-branch review found 4 important issues (all fixed, each RED→GREEN or browser-checked); 4 minors deferred (handoff doc).
+  whole-branch review found 4 important issues (all fixed, each RED→GREEN or browser-checked); its 4 minors were fixed
+  in a follow-up (2026-12-12): Restore's skipped/setlist counts, dates compared as times, the Songs count while a
+  delete is written (`LibraryPlace.test.tsx`), `writeFailed` vs `available`. Each mutation-checked.
   Checked in Chromium (vite preview) at 390 / 820 / 1366: the whole flow above, migration, no overflow, no errors.
 - **Not yet:** device check (iPhone/iPad Safari: IndexedDB, file picker for Restore, eviction after weeks unused);
   sync between devices; per-song notes in setlists. FAMILY-DESIGN §1 Library line and §5 W4 row: done in all three repos.

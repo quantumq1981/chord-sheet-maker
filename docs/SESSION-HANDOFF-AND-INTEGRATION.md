@@ -95,10 +95,7 @@ whatever it can't hold yet; Done loads the edited score back into Chart as `<tit
 4. Cleanup: dead setter-only state in `App.tsx` (`setChordProText`, `setCsmpnFakeBookText`, …) left from W1.
 5. **W4 Library — built 2026-12-12** (owner: songs + setlists, only Write work joins; CLAUDE.md "Phase W4").
    Open: device check (iPhone/iPad Safari — IndexedDB, Restore's file picker, storage eviction). FAMILY-DESIGN §5
-   W4 row and the §1 Library line: done in all three repos (2026-12-12). Deferred minors from the review: Restore
-   doesn't say how many records it skipped (or count setlist changes); `updatedAt` is compared as text (a hand-edited
-   non-ISO date could pick the wrong copy); the Songs count briefly double-subtracts while a delete is writing; one
-   failed write marks the Library unavailable for the session. Possible later: notes per song in a setlist, sync. The proposal as written: W1–W3 are done; Library is the one family place (§1: "Open · Chart · Write · Library") this repo
+   W4 row and the §1 Library line: done in all three repos (2026-12-12). The review's four minors: fixed (2026-12-12). Possible later: notes per song in a setlist, sync. The proposal as written: W1–W3 are done; Library is the one family place (§1: "Open · Chart · Write · Library") this repo
    still lacks (`BUILT_PLACES` = open, chart, write). Today a Write work-in-progress lives in one localStorage key
    (`csm:write:v1`) and a New/seed replaces it (Undo in a toast). Scope to decide: saved scores (the edited score as
    GP bytes + title, in IndexedDB — the bytes can be MBs, too big for localStorage), open/rename/delete with Undo,

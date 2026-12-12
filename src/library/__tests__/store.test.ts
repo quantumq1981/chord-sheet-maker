@@ -88,7 +88,7 @@ describe('library store', () => {
     await t2.saveWork('s5', score('Other tab'), C);
     const r = await st.restore(buildBackup(other.snapshot().songs, [], now()));
     if ('error' in r) throw new Error(r.error);
-    expect([r.added, r.updated]).toEqual([1, 1]);
+    expect([r.added, r.updated, r.setlistsAdded, r.setlistsUpdated, r.skipped]).toEqual([1, 1, 0, 0, 0]);
     expect((await be.load()).songs.map((s: SongRecord) => s.id).sort()).toEqual(['s1', 's2', 's5', 's9']);
     await st.rename('s1', 'Renamed after restore');
     await st.undoRestore(r.undo);
@@ -98,6 +98,50 @@ describe('library store', () => {
     expect(after.find((s) => s.id === 's1')!.score.title).toBe('Renamed after restore');
     expect(st.snapshot().songs.map((s) => s.id).sort()).toEqual(['s1', 's2']);
     expect(await st.restore('nonsense')).toHaveProperty('error');
+  });
+  test('restore reports skipped records and setlist changes', async () => {
+    const st = createLibraryStore(memoryBackend(), { now });
+    await st.ready();
+    await st.saveWork('s1', score('Mine'), C);
+    const mine = st.snapshot().songs[0];
+    const stamp = new Date(now()).toISOString();
+    const text = JSON.stringify({
+      app: 'chord-sheet-maker', kind: 'library', v: 1, exportedAt: stamp,
+      songs: [mine, { id: 'broken' }],
+      setlists: [{ v: 1, id: 'l1', name: 'Set', songIds: ['s1'], createdAt: stamp, updatedAt: stamp }, 7],
+    });
+    const r = await st.restore(text);
+    if ('error' in r) throw new Error(r.error);
+    expect([r.added, r.updated, r.setlistsAdded, r.setlistsUpdated, r.skipped]).toEqual([0, 0, 1, 0, 2]);
+  });
+  test('restore decides "newer" by time, not by how the date is written', async () => {
+    const st = createLibraryStore(memoryBackend(), { now: () => Date.parse('2026-12-12T10:00:00.000Z') });
+    await st.ready();
+    await st.saveWork('s1', score('Local'), C);
+    const local = st.snapshot().songs[0];
+    // A hand-edited backup: an OLDER time written in a form that sorts after the ISO string as text.
+    const older = { ...local, score: { ...local.score, title: 'Older' }, updatedAt: 'Wed Dec 09 2026 10:00:00 GMT+0000' };
+    const r1 = await st.restore(JSON.stringify({ app: 'chord-sheet-maker', kind: 'library', v: 1, songs: [older], setlists: [] }));
+    expect(r1).toMatchObject({ updated: 0 });
+    expect(st.snapshot().songs[0].score.title).toBe('Local');
+    // A NEWER time that sorts before the ISO string as text.
+    const newer = { ...local, score: { ...local.score, title: 'Newer' }, updatedAt: 'Dec 13 2026 10:00:00 GMT+0000' };
+    const r2 = await st.restore(JSON.stringify({ app: 'chord-sheet-maker', kind: 'library', v: 1, songs: [newer], setlists: [] }));
+    expect(r2).toMatchObject({ updated: 1 });
+    expect(st.snapshot().songs[0].score.title).toBe('Newer');
+  });
+  test('one failed write is reported, not fatal: the next good write clears it', async () => {
+    const be = memoryBackend();
+    let failNext = false;
+    const flaky: LibraryBackend = { ...be, putSong: (r) => (failNext ? ((failNext = false), Promise.reject(new Error('quota'))) : be.putSong(r)) };
+    const st = createLibraryStore(flaky, { now });
+    await st.ready();
+    failNext = true;
+    await st.saveWork('s1', score('A'), C);
+    expect(st.snapshot()).toMatchObject({ available: true, writeFailed: true });
+    await st.saveWork('s1', score('B'), C);
+    expect(st.snapshot()).toMatchObject({ available: true, writeFailed: false });
+    expect((await be.load()).songs[0].score.title).toBe('B');
   });
   test('records that are not songs or setlists are left out when loading', async () => {
     const be = memoryBackend();
@@ -117,6 +161,7 @@ describe('library store', () => {
     await expect(st.saveWork('s1', score('A'), C)).resolves.toBeUndefined();
     expect(st.snapshot().songs).toHaveLength(1);
     expect(st.snapshot().available).toBe(false);
+    expect(st.snapshot().writeFailed).toBe(true);
   });
 });
 
