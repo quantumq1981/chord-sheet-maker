@@ -100,11 +100,12 @@ export function recordTake(score: EditScore, cursor: Cursor, events: TakeEvent[]
   }
 
   // Bars from the cursor's bar on, in their own meters (the last meter past the end).
-  const lastEnd = Math.max(...notes.map((n) => n.end));
+  // Enough bars for every note's start, and for its end unless that only grazes a bar line.
+  const needTo = Math.max(Math.max(...notes.map((n) => n.end)) - TICKS_PER_QUARTER / 8, Math.max(...notes.map((n) => n.start)) + 1);
   const barStarts: { tick: number; ts: TimeSig }[] = [];
   let t = 0;
   let ts = track.bars[c.bar].timeSig;
-  for (let i = 0; t < lastEnd - TICKS_PER_QUARTER / 8 && i < MAX_TAKE_BARS; i++) {
+  for (let i = 0; t < needTo && i < MAX_TAKE_BARS; i++) {
     ts = track.bars[c.bar + i]?.timeSig ?? ts;
     barStarts.push({ tick: t, ts });
     t += barCapacity(ts);

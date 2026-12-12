@@ -77,6 +77,8 @@ interface MidiAccessLike {
 export interface MidiConnection {
   /** Names of the connected inputs. */
   inputs(): string[];
+  /** Forget the chord being played: keys still held write nothing when they go up. */
+  resetChord(): void;
   disconnect(): void;
 }
 
@@ -118,6 +120,7 @@ export async function connectMidiInput(handlers: {
   handlers.onDevices?.(names());
   return {
     inputs: names,
+    resetChord: () => collector.reset(),
     disconnect() {
       access.onstatechange = null;
       access.inputs.forEach((i) => { i.onmidimessage = null; });

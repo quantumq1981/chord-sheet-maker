@@ -155,7 +155,8 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
   const stepLenRef = useRef(stepLen);
   useEffect(() => { stepLenRef.current = stepLen; }, [stepLen]);
   // ─── live take (W3 part 2): count-in, click, record, quantise on Stop ───
-  const [take, setTake] = useState<{ ts: TimeSig; bpm: number; startMs: number; bar: number; beat: number } | null>(null);
+  // `at` = where the take goes, fixed when Record is pressed (the cursor may move while recording).
+  const [take, setTake] = useState<{ ts: TimeSig; bpm: number; startMs: number; bar: number; beat: number; at: { track: number; bar: number } } | null>(null);
   const [clickOn, setClickOn] = useState(true);
   const takeEventsRef = useRef<TakeEvent[]>([]);
   const metroRef = useRef<Metronome | null>(null);
@@ -236,6 +237,8 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     }
   }, []);
   const cancelTake = useCallback(() => {
+    // Keys still held when the take ends must not become a step-entry chord on release.
+    midiRef.current?.resetChord();
     metroRef.current?.stop();
     metroRef.current = null;
     recordingRef.current = false;
@@ -249,10 +252,11 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     const ts = h.present.score.tracks[c.track]?.bars[c.bar]?.timeSig ?? { num: 4, den: 4 };
     const bpm = tempoAt(h.present.score, c.track, c.bar);
     takeEventsRef.current = [];
+    midiRef.current?.resetChord();
     const metro = startMetronome({ ts, bpm, countInBars: 1, click: clickOn });
     metroRef.current = metro;
     recordingRef.current = true;
-    setTake({ ts, bpm, startMs: metro.startMs, bar: 0, beat: 1 });
+    setTake({ ts, bpm, startMs: metro.startMs, bar: 0, beat: 1, at: { track: c.track, bar: c.bar } });
   }, [clickOn]);
   const stopTake = useCallback(() => {
     const stopMs = performance.now();
@@ -261,7 +265,8 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     cancelTake();
     const h = historyRef.current;
     if (!t || !h) return;
-    const r = recordTake(h.present.score, clampCursor(h.present.score, h.present.cursor), events, { startMs: t.startMs, stopMs, bpm: t.bpm });
+    const at = clampCursor(h.present.score, { ...h.present.cursor, track: t.at.track, bar: t.at.bar, beat: 0 });
+    const r = recordTake(h.present.score, at, events, { startMs: t.startMs, stopMs, bpm: t.bpm });
     if (r.error) { setMessage({ text: r.error, error: true }); return; }
     setHistory(commit(h, { score: r.score, cursor: r.cursor }));
     setMessage({ text: takeSummary(r.report) });

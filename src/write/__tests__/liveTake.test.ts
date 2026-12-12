@@ -86,6 +86,12 @@ describe('recording a take', () => {
     expect(pitches(r.score, 0)[0]).toEqual([64]);
     expect(takeSummary(r.report)).toMatch(/1 played in the count-in/);
   });
+  test('a very short last note on a new bar\'s downbeat still gets its bar', () => {
+    const ev: TakeEvent[] = [...play(60, 0, 1), { kind: 'on', midi: 64, time: START + 2000 }, { kind: 'off', midi: 64, time: START + 2050 }];
+    const r = take(blankScore('guitar', { bars: 1 }), C0, ev, START + 2100);
+    expect(r.report.notes).toBe(2);
+    expect(pitches(r.score, 1)).toEqual([[64]]);
+  });
   test('nothing played → refused, score unchanged', () => {
     const s = blankScore('guitar', { bars: 2 });
     expect(take(s, C0, []).error).toBe('Nothing was played.');
