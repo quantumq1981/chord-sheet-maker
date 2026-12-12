@@ -20,6 +20,7 @@ import {
   type EditNote,
   type EditScore,
   type EditTrack,
+  type MasterMarks,
   type Technique,
   type TimeSig,
 } from './model';
@@ -33,6 +34,8 @@ export interface Dropped {
   techniques: number;
   /** Lengths the model can't hold (double whole, 128th). */
   durations: number;
+  /** Tempo changes inside a bar (the model holds one per bar, at its start). */
+  tempoChanges: number;
 }
 
 export interface FromAlphaTabResult {
@@ -134,8 +137,39 @@ function readVoice(
   return beats;
 }
 
+/**
+ * The score-wide marks of each master bar (key, repeats, endings, section, tempo
+ * change). Tempo changes that aren't at a bar's start are counted, not kept.
+ */
+function readMarks(score: alphaTab.model.Score, dropped: Dropped): MasterMarks[] {
+  return score.masterBars.map((raw, bi) => {
+    const mb = raw as alphaTab.model.MasterBar & Record<string, unknown>;
+    const m: MasterMarks = {};
+    const fifths = Number(mb.keySignature) || 0;
+    const minor = Number(mb.keySignatureType) === 1;
+    if (fifths !== 0 || minor) m.key = minor ? { fifths, minor: true } : { fifths };
+    if (mb.isRepeatStart) m.repeatStart = true;
+    if (mb.repeatCount > 1) m.repeatEnd = mb.repeatCount;
+    const endings: number[] = [];
+    for (let e = 0; e < 8; e++) if (mb.alternateEndings & (1 << e)) endings.push(e + 1);
+    if (endings.length) m.endings = endings;
+    if (mb.section && (mb.section.text || mb.section.marker)) {
+      m.section = { marker: mb.section.marker ?? '', text: mb.section.text ?? '' };
+    }
+    const autos = (mb.tempoAutomations ?? []) as { value: number; ratioPosition: number }[];
+    autos.forEach((a, i) => {
+      const atStart = a.ratioPosition === 0 && i === 0;
+      if (atStart && bi === 0) return; // bar 1's tempo is the score's tempo
+      if (atStart && a.value > 0) m.tempo = Math.round(a.value);
+      else dropped.tempoChanges++;
+    });
+    return m;
+  });
+}
+
 export function fromAlphaTab(score: alphaTab.model.Score): FromAlphaTabResult {
-  const dropped: Dropped = { tracks: 0, voiceNotes: 0, techniques: 0, durations: 0 };
+  const dropped: Dropped = { tracks: 0, voiceNotes: 0, techniques: 0, durations: 0, tempoChanges: 0 };
+  const marks = readMarks(score, dropped);
   const tracks: EditTrack[] = [];
   const sourceTracks: number[] = [];
 
@@ -153,7 +187,7 @@ export function fromAlphaTab(score: alphaTab.model.Score): FromAlphaTabResult {
       const timeSig = { num: mb?.timeSignatureNumerator ?? 4, den: mb?.timeSignatureDenominator ?? 4 };
       bar.voices.slice(2).forEach((v) => v.beats.forEach((b) => (dropped.voiceNotes += b.notes.length)));
       const beats = readVoice(bar.voices[0], timeSig, n, dropped);
-      const out: EditBar = beats.length ? { timeSig, beats } : emptyBar(timeSig);
+      const out: EditBar = { ...(beats.length ? { timeSig, beats } : emptyBar(timeSig)), ...marks[bi] };
       const voice2 = readVoice(bar.voices[1], timeSig, n, dropped);
       // Only a voice 2 that sounds is kept: a bar of its rests would be drawn for nothing.
       if (voice2.some((b) => !b.rest)) out.voice2 = voice2;
@@ -182,5 +216,6 @@ export function droppedSummary(d: Dropped): string {
   if (d.voiceNotes) parts.push(`${d.voiceNotes} note${d.voiceNotes === 1 ? '' : 's'} in a third or later voice`);
   if (d.techniques) parts.push(`${d.techniques} bend${d.techniques === 1 ? '' : 's'}, slides or grace notes`);
   if (d.durations) parts.push(`${d.durations} very long or short note${d.durations === 1 ? '' : 's'}`);
+  if (d.tempoChanges) parts.push(`${d.tempoChanges} tempo change${d.tempoChanges === 1 ? '' : 's'} inside a bar`);
   return parts.length ? `Not editable yet, left out: ${parts.join(', ')}.` : '';
 }

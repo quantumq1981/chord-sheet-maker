@@ -8,7 +8,7 @@
 // left empty there (AlphaTab reads it as an empty beat and draws nothing).
 
 import * as alphaTab from '@coderline/alphatab';
-import { midiName, type EditBeat, type EditNote, type EditScore, type EditTrack } from './model';
+import { midiName, sameKey, type EditBar, type EditBeat, type EditNote, type EditScore, type EditTrack, type KeySig } from './model';
 
 const q = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
@@ -16,6 +16,30 @@ const q = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 function texPitch(midi: number): string {
   const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   return `${names[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
+}
+
+// AlphaTex key names (all 30 checked against AlphaTab 1.8): majors as written,
+// minors as "<root>minor" — "\ks Am" doesn't parse and "\ks (E minor)" reads E major.
+const TEX_MAJOR = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'];
+const TEX_MINOR = ['ab', 'eb', 'bb', 'f', 'c', 'g', 'd', 'a', 'e', 'b', 'f#', 'c#', 'g#', 'd#', 'a#'];
+
+function keyTex(k: KeySig | undefined): string {
+  const i = Math.max(-7, Math.min(7, Math.round(k?.fifths ?? 0))) + 7;
+  return k?.minor ? `${TEX_MINOR[i]}minor` : TEX_MAJOR[i];
+}
+
+/** The score-wide marks of a bar, written once (on the first track's line). */
+function marksTex(bar: EditBar, prev: EditBar | undefined, bi: number): string[] {
+  const out: string[] = [];
+  if (bar.repeatStart) out.push('\\ro');
+  if (bar.repeatEnd && bar.repeatEnd > 1) out.push(`\\rc ${bar.repeatEnd}`);
+  if (bar.endings?.length) out.push(`\\ae (${bar.endings.join(' ')})`);
+  if (bar.section) {
+    out.push(bar.section.marker ? `\\section (${q(bar.section.marker)} ${q(bar.section.text)})` : `\\section ${q(bar.section.text)}`);
+  }
+  if (bi === 0 ? Boolean(bar.key) : !sameKey(bar.key, prev?.key)) out.push(`\\ks ${keyTex(bar.key)}`);
+  if (bi > 0 && bar.tempo) out.push(`\\tempo ${Math.round(bar.tempo)}`);
+  return out;
 }
 
 function noteTex(track: EditTrack, n: EditNote): string {
@@ -61,6 +85,7 @@ export function toAlphaTex(score: EditScore): string {
       if (ts !== prevTs) line.push(`\\ts (${ts})`);
       prevTs = ts;
       if (bi === 0 && ti === 0) line.push(`\\tempo ${Math.round(score.tempo) || 120}`);
+      if (ti === 0) line.push(...marksTex(bar, track.bars[bi - 1], bi));
       line.push(...bar.beats.map((b) => beatTex(track, b)));
       out.push(`    ${line.join(' ')} |`);
     });

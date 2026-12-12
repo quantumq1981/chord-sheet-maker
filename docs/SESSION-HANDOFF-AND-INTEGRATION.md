@@ -12,9 +12,10 @@
 |---|---|---|
 | W1 shell | #252 (+ Pro #402, TTP #186) | Places Open · Chart, one Share sheet (adds Guitar Pro · MIDI · AlphaTex), Chart settings sheet, system font, shared icons, AlphaTab playback; AlphaTab worker files copied to `dist/assets/` (renders went from a 20 s timeout to ~1 s) |
 | W2a Write | #253 (+ Pro #403, TTP #188) | The **Write** place: hand editing of tab — cursor, fret keypad (two-digit frets), lengths/dots/rests, insert/delete beats and bars, undo/redo, blank templates, play from cursor, Chart → **Edit** / **Done** → Chart |
-| W2b part 1 | this branch (`claude/serene-faraday-5sk8tn`) | Voice 2 carried read-only (no longer lost on Done), technique keys, chord names through the family chord grammar (also on rests) |
+| W2b part 1 | #258 | Voice 2 carried read-only (no longer lost on Done), technique keys, chord names through the family chord grammar (also on rests) |
+| W2b part 2 | this branch (`claude/serene-faraday-5sk8tn`) | Bar and track sheet: sections, meter and key changes, tempo changes, repeats, endings, tuning, capo; mid-bar tempo changes now reported instead of lost |
 
-Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1"). Tests: 464 passing (`npm test`), `npm run build` clean.
+Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1", "Phase W2b part 2"). Tests: 483 passing (`npm test`), `npm run build` clean.
 
 ### How Write works (one paragraph)
 AlphaTab has no editor, so `src/write/` keeps its **own model** (string 0 = lowest, tuning low → high, 960 ticks
@@ -47,11 +48,11 @@ whatever it can't hold yet; Done loads the edited score back into Chart as `<tit
    **Still open (owner, real devices):** iPad Safari; Play from the cursor with the silent switch on (audio can't be
    judged in a simulator); W1's print from Share and playback.
 2. **W2b — Write extras** (plan in `FAMILY-DESIGN.md` §5). **Part 1 done 2026-12-12** (voice 2 carried,
-   techniques, chord names — see CLAUDE.md). Left for part 2, in this order:
-   - Repeats, endings, sections, meter and key changes (per bar; `timeSig` is already per bar), tuning and capo
-     per track. Each needs a model field, a `toAlphaTex` line, a `fromAlphaTab` read and a round-trip test. A meter
-     change must decide what happens to a bar's voice 2 that no longer fits (refuse, like voice-1 ops).
+   techniques, chord names) and **part 2 done 2026-12-12** (bar marks, tuning, capo — see CLAUDE.md). Left for part 3:
    - Bends, slides, grace notes (still counted as "not editable"; Peg has 58, Lowdown 116).
+   - Tempo changes inside a bar (23 in the corpus) are reported, not kept: holding them needs a beat-level tempo.
+   - Possible later: rehearsal-letter editing (a file's letter is kept; there's no field for it), endings 5–8 in the
+     sheet (the model takes up to 8), retune that keeps pitch (moves frets) as an option next to keep-frets.
    - Shared-doc wording (change in all three repos together, never here alone): `docs/CHORD-GRAMMAR.md`'s table says
      Write's chord editor is "next" — it shipped; `FAMILY-DESIGN.md` §5 W2b row can mark part 1 done.
    - Seen in Chromium: AlphaTab stacks the `P.M.` effect and the chord name in one band above the staff, so they can
@@ -70,7 +71,11 @@ whatever it can't hold yet; Done loads the edited score back into Chart as `<tit
 Share → Guitar Pro (.gp); and Write → New tab · Bass → type frets → Play → reload (work is kept).
 W2b part 1 run: Peg → Edit → low E, type 5 → (phone: Techniques tab) P.M., Accent ×2 (heavy) → Chord `am7` → Set
 (shows Am7) → `Cxyz` → Set (refused) → Done; `boz-scaggs-lowdown.gpx` → Edit (60 bars with voice 2) → type → Done
-→ Edit again → still 60. Check no
+→ Edit again → still 60.
+W2b part 2 run: Peg → Edit → → (bar 2) → Bar and track: Section `Intro`, Key Bb major, repeat start + end ×2,
+Ending 1, Meter 1/4 (refused in the sheet: "Bar 2 has more than 1/4"), Tempo 99, Tuning Drop D, Capo 2 → Esc → Done →
+Edit: every mark is back, the same in all 8 tracks. At 390 px also: a half-typed section survives a tempo change, and
+`7` pressed in the sheet types no fret. Check no
 horizontal overflow and no console errors. Mutation-check new ops (break them, confirm a test fails).
 
 ---

@@ -35,16 +35,16 @@ export interface OpResult {
   error?: string;
 }
 
-const ok = (score: EditScore, cursor: Cursor): OpResult => ({ score, cursor });
-const fail = (score: EditScore, cursor: Cursor, error: string): OpResult => ({ score, cursor, error });
+export const ok = (score: EditScore, cursor: Cursor): OpResult => ({ score, cursor });
+export const fail = (score: EditScore, cursor: Cursor, error: string): OpResult => ({ score, cursor, error });
 
 // ─── structural helpers (copy-on-write) ────────────────────────────────────
 
-function withTrack(score: EditScore, ti: number, f: (t: EditTrack) => EditTrack): EditScore {
+export function withTrack(score: EditScore, ti: number, f: (t: EditTrack) => EditTrack): EditScore {
   return { ...score, tracks: score.tracks.map((t, i) => (i === ti ? f(t) : t)) };
 }
 
-function withBar(score: EditScore, ti: number, bi: number, f: (b: EditBar) => EditBar): EditScore {
+export function withBar(score: EditScore, ti: number, bi: number, f: (b: EditBar) => EditBar): EditScore {
   return withTrack(score, ti, (t) => ({ ...t, bars: t.bars.map((b, i) => (i === bi ? f(b) : b)) }));
 }
 
@@ -338,15 +338,21 @@ export function deleteBeat(score: EditScore, cursor: Cursor): OpResult {
 
 // ─── bars ──────────────────────────────────────────────────────────────────
 
-/** Insert an empty bar after the cursor's bar, in every track (bars stay aligned). */
+/**
+ * Insert an empty bar after the cursor's bar, in every track (bars stay aligned).
+ * It keeps the meter and key in force; repeats, endings, sections and tempo
+ * changes stay on the bar they were on.
+ */
 export function insertBar(score: EditScore, cursor: Cursor): OpResult {
   const c = clampCursor(score, cursor);
-  const ts: TimeSig = score.tracks[c.track]?.bars[c.bar]?.timeSig ?? { num: 4, den: 4 };
+  const here = score.tracks[c.track]?.bars[c.bar];
+  const ts: TimeSig = here?.timeSig ?? { num: 4, den: 4 };
+  const key = here?.key;
   const next: EditScore = {
     ...score,
     tracks: score.tracks.map((t) => {
       const bars = [...t.bars];
-      bars.splice(c.bar + 1, 0, emptyBar(ts));
+      bars.splice(c.bar + 1, 0, key ? { ...emptyBar(ts), key: { ...key } } : emptyBar(ts));
       return { ...t, bars };
     }),
   };

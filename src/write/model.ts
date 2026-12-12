@@ -52,8 +52,41 @@ export interface TimeSig {
   den: number;
 }
 
+/** A key signature: −7 (Cb / ab) … +7 (C# / a#) sharps; `minor` for a minor key. */
+export interface KeySig {
+  fifths: number;
+  minor?: true;
+}
+
+/** A section mark (rehearsal letter and/or name). */
+export interface Section {
+  marker: string;
+  text: string;
+}
+
+/**
+ * Bar marks that belong to the whole score at that bar (AlphaTab's master bar):
+ * every track's bar at an index holds the same values, and ops set them on all
+ * tracks together (as with `timeSig`).
+ */
+export const BAR_MARK_KEYS = ['key', 'repeatStart', 'repeatEnd', 'endings', 'section', 'tempo'] as const;
+
+/** The score-wide marks of one bar (see BAR_MARK_KEYS). */
+export type MasterMarks = Pick<EditBar, (typeof BAR_MARK_KEYS)[number]>;
+
 export interface EditBar {
   timeSig: TimeSig;
+  /** Key from this bar on; absent = C major. Held on every bar, like `timeSig`. */
+  key?: KeySig;
+  /** A repeat starts at this bar. */
+  repeatStart?: true;
+  /** A repeat ends at this bar, played this many times in all (2 or more). */
+  repeatEnd?: number;
+  /** Alternate endings this bar belongs to (1-based, sorted). */
+  endings?: number[];
+  section?: Section;
+  /** A tempo change (BPM) at the start of this bar. Bar 1's tempo is the score's `tempo`. */
+  tempo?: number;
   beats: EditBeat[];
   /**
    * A second voice from an opened file. Read-only: no op edits it, every op on the
@@ -167,6 +200,23 @@ export function exactRests(ticks: number): EditBeat[] | null {
 /** An empty bar of rests in the given meter. */
 export function emptyBar(ts: TimeSig): EditBar {
   return { timeSig: { ...ts }, beats: restsFor(barCapacity(ts)) };
+}
+
+export const MAX_ENDING = 8;
+export const MAX_REPEAT = 8;
+export const METER_DENOMINATORS = [1, 2, 4, 8, 16, 32] as const;
+
+const MAJOR_KEYS = ['Cb', 'Gb', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#'];
+const MINOR_KEYS = ['Ab', 'Eb', 'Bb', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F#', 'C#', 'G#', 'D#', 'A#'];
+
+/** "G", "Bb", "F#m" — the key's name for the screen. */
+export function keyName(k: KeySig | undefined): string {
+  const f = Math.max(-7, Math.min(7, Math.round(k?.fifths ?? 0)));
+  return k?.minor ? `${MINOR_KEYS[f + 7]}m` : MAJOR_KEYS[f + 7];
+}
+
+export function sameKey(a: KeySig | undefined, b: KeySig | undefined): boolean {
+  return (a?.fifths ?? 0) === (b?.fifths ?? 0) && Boolean(a?.minor) === Boolean(b?.minor);
 }
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
