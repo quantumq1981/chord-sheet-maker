@@ -14,7 +14,9 @@ import Icon from '../shell/Icon';
 import { claimPlayback, releasePlayback } from '../shell/audioSession';
 import type { AlphaTabUiSettings } from '../types/alphatab';
 import { BEND_PRESETS, bendLabel, presetOf, type BendPresetId } from './bend';
-import { DURATIONS, SLIDE_INS, SLIDE_OUTS, type Cursor, type Duration, type EditScore, type SlideIn, type SlideOut, type Technique } from './model';
+import { connectMidiInput, hasWebMidi, type MidiConnection } from './midiInput';
+import { enterPitches, type StepLength } from './stepEntry';
+import { DURATIONS, midiName, SLIDE_INS, SLIDE_OUTS, type Cursor, type Duration, type EditScore, type SlideIn, type SlideOut, type Technique } from './model';
 import {
   clampCursor,
   beatAt,
@@ -141,6 +143,14 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
   const entryRef = useRef<FretEntry>({ digits: '', at: 0 });
   const pendingPlayRef = useRef(false);
   const lastSeed = useRef<number | null>(null);
+  // ─── MIDI keyboard (W3 step entry; Web MIDI: Chrome, Edge, Firefox — not Safari) ───
+  const midiAvailable = useMemo(() => hasWebMidi(), []);
+  const [midi, setMidi] = useState<{ state: 'off' | 'connecting' | 'on'; devices: string[]; held: number[] }>({ state: 'off', devices: [], held: [] });
+  const midiRef = useRef<MidiConnection | null>(null);
+  // The length a played note gets when it lands on a rest: the last length key pressed.
+  const [stepLen, setStepLen] = useState<StepLength>({ dur: 4, dots: 0 });
+  const stepLenRef = useRef(stepLen);
+  useEffect(() => { stepLenRef.current = stepLen; }, [stepLen]);
 
   const score = history?.present.score ?? null;
   const cursor = history ? clampCursor(history.present.score, history.present.cursor) : START;
@@ -179,6 +189,44 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     setHistory(commit(h, { score: r.score, cursor: r.cursor }));
     return undefined;
   }, [setHistory]);
+
+  /** A chord from the MIDI keyboard: written at the cursor, then the cursor steps on. */
+  const enterChord = useCallback((midis: number[]) => {
+    const h = historyRef.current;
+    if (!h) return;
+    entryRef.current = { digits: '', at: 0 };
+    const r = enterPitches(h.present.score, clampCursor(h.present.score, h.present.cursor), midis, stepLenRef.current);
+    if (r.error) { setMessage({ text: r.error, error: true }); return; }
+    setHistory(commit(h, { score: r.score, cursor: r.cursor }));
+    if (r.note) setMessage({ text: r.note });
+  }, [setHistory]);
+  const enterChordRef = useRef(enterChord);
+  useEffect(() => { enterChordRef.current = enterChord; }, [enterChord]);
+
+  const stopMidi = useCallback(() => {
+    midiRef.current?.disconnect();
+    midiRef.current = null;
+    setMidi({ state: 'off', devices: [], held: [] });
+  }, []);
+  const startMidi = useCallback(async () => {
+    setMidi((m) => ({ ...m, state: 'connecting' }));
+    try {
+      midiRef.current = await connectMidiInput({
+        onChord: (m) => enterChordRef.current(m),
+        onHeld: (held) => setMidi((x) => ({ ...x, held })),
+        onDevices: (devices) => setMidi((x) => ({ ...x, devices })),
+      });
+      setMidi((m) => ({ ...m, state: 'on' }));
+    } catch (e) {
+      midiRef.current = null;
+      setMidi({ state: 'off', devices: [], held: [] });
+      const text = e instanceof Error ? e.message : String(e);
+      setMessage({ text: /denied|not allowed|security/i.test(text) ? 'MIDI access was not allowed. Allow it in the browser\'s site settings to play notes in.' : text, error: true });
+    }
+  }, []);
+  // Leaving Write (or the page) lets the keyboard go.
+  useEffect(() => { if (!active && midiRef.current) stopMidi(); }, [active, stopMidi]);
+  useEffect(() => () => { midiRef.current?.disconnect(); }, []);
 
   const typeDigit = useCallback((d: number) => {
     const { fret, entry } = typeFretDigit(entryRef.current, d, Date.now());
@@ -498,6 +546,14 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
               <span>{playing === 'loading' ? 'Loading sounds…' : playing === 'playing' ? 'Stop' : 'Play'}</span>
             </button>
           </div>
+          {midiAvailable && (
+            <button type="button" className={`btn-quiet write-midi${midi.state === 'on' ? ' write-midi--on' : ''}`}
+              aria-pressed={midi.state === 'on'} disabled={midi.state === 'connecting'}
+              title={midi.state === 'on' ? 'Stop listening to the MIDI keyboard' : 'Play notes in from a MIDI keyboard'}
+              onClick={() => (midi.state === 'on' ? stopMidi() : void startMidi())}>
+              {midi.state === 'connecting' ? 'Connecting…' : 'MIDI keyboard'}
+            </button>
+          )}
           <button type="button" className="icon-btn" aria-label="Bar and track" title="Bar and track"
             onClick={() => setBarSheet(true)}><Icon name="settings" /></button>
           <details className="write-more">
@@ -555,6 +611,14 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
               current?.chord ?? '',
             ].filter(Boolean).join(' · ')}
           </p>
+          {midi.state === 'on' && (
+            <p className="write-pad__midi" aria-live="polite">
+              {midi.devices.length
+                ? `MIDI: ${midi.devices.join(', ')} · each chord gets a ${LENGTH_LABEL[stepLen.dur].toLowerCase()}${stepLen.dots ? ' (dotted)' : ''} on a rest`
+                : 'MIDI is on, but no keyboard is connected. Plug one in.'}
+              {midi.held.length > 0 && ` · holding ${midi.held.map(midiName).join(' ')}`}
+            </p>
+          )}
           <div className="view-controls write-pad__tabs" role="tablist" aria-label="Keypad">
             {(['notes', 'more'] as const).map((t) => (
               <button key={t} type="button" role="tab" aria-selected={padTab === t}
@@ -589,12 +653,13 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
             {DURATIONS.slice(0, 6).map((d) => (
               <button key={d} type="button" role="radio" aria-checked={current?.dur === d} aria-label={LENGTH_LABEL[d]}
                 className={`write-key${current?.dur === d ? ' write-key--on' : ''}`}
-                onClick={() => apply((s, c) => setDuration(s, c, d))}>
+                onClick={() => { setStepLen({ dur: d, dots: 0 }); apply((s, c) => setDuration(s, c, d)); }}>
                 <LengthGlyph dur={d} />
               </button>
             ))}
             <button type="button" aria-pressed={Boolean(current?.dots)} aria-label="Dotted"
-              className={`write-key${current?.dots ? ' write-key--on' : ''}`} onClick={() => apply(toggleDot)}>•</button>
+              className={`write-key${current?.dots ? ' write-key--on' : ''}`}
+              onClick={() => { setStepLen((x) => ({ ...x, dots: current?.dots ? 0 : 1 })); apply(toggleDot); }}>•</button>
           </div>
           <div className="write-actions">
             <button type="button" className="btn-quiet" onClick={() => apply(clearNote)}>Clear note</button>

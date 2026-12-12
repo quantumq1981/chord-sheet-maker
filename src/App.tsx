@@ -23,6 +23,7 @@ import {
   isGuitarProFormat,
   isPdfFormat,
   isPowerTabFormat,
+  isMidiFormat,
   asSourceFormat,
 } from './ingest/sniffFormat';
 import type { SourceFormat } from './ingest/sniffFormat';
@@ -88,6 +89,7 @@ import WritePlace, { type WriteSeed } from './write/WritePlace';
 import { claimPlayback, releasePlayback } from './shell/audioSession';
 import { droppedSummary, fromAlphaTab } from './write/fromAlphaTab';
 import { editToGpBytes } from './write/toAlphaTex';
+import { midiImportSummary, midiToEditScore } from './write/midiFile';
 import type { EditScore } from './write/model';
 import { buildShareGroups, type ShareRowId } from './shell/shareModel';
 import { settingsGroupsFor } from './shell/settingsModel';
@@ -582,6 +584,12 @@ export default function App() {
   // ── Shared ──
   const [loadedFilename, setLoadedFilename] = useState('');
   const [exportFeedback, setExportFeedback] = useState<ExportFeedback | null>(null);
+  // A success toast goes by itself (as Write's do); an error stays until the next action.
+  useEffect(() => {
+    if (exportFeedback?.type !== 'success') return;
+    const t = window.setTimeout(() => setExportFeedback(null), 8000);
+    return () => window.clearTimeout(t);
+  }, [exportFeedback]);
 
   // ── OMR integration state ──
   const [omrFile, setOmrFile] = useState<File | null>(null);
@@ -949,6 +957,19 @@ export default function App() {
       const bytes = new Uint8Array(arrayBuffer);
       const detected = sniffFormatFromBytes(bytes, file.name);
 
+      if (isMidiFormat(detected)) {
+        // ── MIDI path (W3): read as tab, then shown like any Guitar Pro file ──
+        const stem = getBaseFilename(file.name) || 'Untitled';
+        const { score, report } = midiToEditScore(bytes, { title: stem });
+        const gp = editToGpBytes(score);
+        const copy = new Uint8Array(gp.byteLength);
+        copy.set(gp);
+        await loadFile(new File([copy.buffer], `${stem}.gp`, { type: 'application/octet-stream' }));
+        setDetectedFormatLabel('MIDI (read as tab)');
+        setExportFeedback({ type: 'success', message: midiImportSummary(report) });
+        return;
+      }
+
       if (isMusicXmlFormat(detected)) {
         // ── Notation path ──
         const { filename, xmlText, isMxl: loadedFromMxl } =
@@ -1172,7 +1193,7 @@ export default function App() {
         setRenderError(
           'Unsupported file type. Upload .xml / .musicxml / .mxl (notation), ' +
           '.gp / .gp3 / .gp4 / .gp5 / .gpx (Guitar Pro), ' +
-          '.ptb (Power Tab), ' +
+          '.ptb (Power Tab), .mid (MIDI), ' +
           '.cho / .chopro / .crd / .pro / .txt (chord chart), ' +
           'or .pdf (selectable-text chord sheet).'
         );
@@ -2287,7 +2308,7 @@ else{window.addEventListener('load',go,{once:true});}
             >
               <Icon name="open" size={36} />
               <span className="open-drop__title">Choose a file or drop it here</span>
-              <span className="open-drop__hint">Guitar Pro, Power Tab, MusicXML, ChordPro or a chord chart. The type is read from the file itself.</span>
+              <span className="open-drop__hint">Guitar Pro, Power Tab, MIDI, MusicXML, ChordPro or a chord chart. The type is read from the file itself.</span>
               <input type="file" accept={FILE_INPUT_ACCEPT} onChange={onFileInput} />
             </label>
             {appMode !== 'empty' && (
@@ -2298,8 +2319,8 @@ else{window.addEventListener('load',go,{once:true});}
             <details className="open-place__more">
               <summary>How it works</summary>
               <p>
-                Guitar Pro 3–8 and GPX, Power Tab, MusicXML and MXL, ChordPro (.cho, .pro, .crd), Ultimate Guitar text,
-                chords over words, and digital tab PDFs. Each file is drawn as notation, tab or a chord chart; Share sends
+                Guitar Pro 3–8 and GPX, Power Tab, MIDI (read as tab: strings and frets are chosen for you),
+                MusicXML and MXL, ChordPro (.cho, .pro, .crd), Ultimate Guitar text, chords over words, and digital tab PDFs. Each file is drawn as notation, tab or a chord chart; Share sends
                 it on as a fake book to Chord Sheet Maker Pro, or as Guitar Pro, MIDI, MusicXML or ChordPro.
               </p>
             </details>
@@ -2356,7 +2377,7 @@ else{window.addEventListener('load',go,{once:true});}
               <div className="chart-heading">
                 <span className="chart-heading__title" title={loadedFilename}>{chartTitle}</span>
                 <span className="chart-heading__meta">
-                  {appMode === 'chord-chart' ? `Chord chart · ${detectedFormatLabel}` : gpFileBuffer ? `Guitar Pro ${gpVersion}` : isMxl ? 'MusicXML (MXL)' : 'MusicXML'}
+                  {appMode === 'chord-chart' ? `Chord chart · ${detectedFormatLabel}` : gpFileBuffer ? (detectedFormatLabel.startsWith('MIDI') ? detectedFormatLabel : `Guitar Pro ${gpVersion}`) : isMxl ? 'MusicXML (MXL)' : 'MusicXML'}
                   {transposeKeyDisplay ? ` · ${transposeKeyDisplay}` : ''}
                 </span>
               </div>

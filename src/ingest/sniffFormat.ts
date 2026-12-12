@@ -6,7 +6,7 @@
  * the most likely format.  No external dependencies.
  *
  * Detection order (first match wins):
- *   1. Guitar Pro binary/header or GP-family extension
+ *   1. Power Tab, Guitar Pro (binary/header or GP-family extension), MIDI (MThd)
  *   2. ZIP magic bytes → MXL (compressed MusicXML)
  *   3. XML prolog + score root element → MusicXML
  *   4. ChordPro metadata directives  → chordpro
@@ -27,6 +27,7 @@ export type DetectedFormat =
   | { format: 'ascii_tab' }
   | { format: 'guitarpro'; version: string }
   | { format: 'powertab' }
+  | { format: 'midi' }
   | { format: 'pdf' }
   | { format: 'unknown' };
 
@@ -41,6 +42,10 @@ const GP_EXTENSIONS = new Set(['gp', 'gp3', 'gp4', 'gp5', 'gpx', 'gp6', 'gp7']);
 
 // Power Tab magic bytes: "ptab"
 const PTB_MAGIC = [0x70, 0x74, 0x61, 0x62] as const;
+
+function hasMidiMagic(bytes: Uint8Array): boolean {
+  return bytes.length >= 4 && bytes[0] === 0x4d && bytes[1] === 0x54 && bytes[2] === 0x68 && bytes[3] === 0x64;
+}
 
 function hasPtbMagic(bytes: Uint8Array): boolean {
   return (
@@ -149,6 +154,11 @@ export function sniffFormatFromBytes(bytes: Uint8Array, filename = ''): Detected
   const gp = detectGuitarPro(bytes, ext);
   if (gp) return gp;
 
+  // 1c. Standard MIDI File: "MThd" (read as tab by write/midiFile.ts)
+  if (hasMidiMagic(bytes) || ext === 'mid' || ext === 'midi') {
+    return { format: 'midi' };
+  }
+
   // 1b. PDF magic bytes or .pdf extension → needs async text extraction in caller
   if (hasPdfMagic(bytes) || ext === 'pdf') {
     return { format: 'pdf' };
@@ -252,6 +262,10 @@ export function isAsciiTabFormat(detected: DetectedFormat): boolean {
 
 export function isPdfFormat(detected: DetectedFormat): boolean {
   return detected.format === 'pdf';
+}
+
+export function isMidiFormat(detected: DetectedFormat): boolean {
+  return detected.format === 'midi';
 }
 
 export function isPowerTabFormat(detected: DetectedFormat): boolean {

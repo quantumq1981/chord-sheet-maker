@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-12 (W2b part 3)
+Last updated: 2026-12-12 (W3 part 1)
 
 ---
 
@@ -24,7 +24,7 @@ The family is **recognize → write → finish** (was "normalize" until 2026-12-
 - **Shared design rules — `docs/FAMILY-DESIGN.md`** (the same file in all three repos; change all three together). One name per thing (Open · Chart · Listen/Write/Perform · Library, Share, Chart settings, chord sheet, toasts), two themes with one brand orange (Desk `#b8350f` / Stage `#ff6b35`), Share-sheet order, the cross-repo order of work and a checklist for every UI change. Family design canvas: https://claude.ai/artifact/V6cspD2hdxLg4nRr7UEy3Q (private). **Before any UI work in this repo, read it and check the change against the other two apps.**
 
 **This repo is the family's score & tab editor (the "write" stage).** Design canvas:
-https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in
+https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in (part 1 ✅ MIDI file import, Web MIDI step entry)
 (`docs/FAMILY-DESIGN.md` §5). **Session handoff (state, gotchas, open items, how to verify):
 `docs/SESSION-HANDOFF-AND-INTEGRATION.md` → "Start here".**
 
@@ -174,6 +174,43 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   Escape cancels via `cancelBlurRef`.
 - Tests: `src/write/__tests__/bendSlideGrace.test.ts` (28, corpus GP7 trip ~21 s, 120 s budget). 18 mutations, all
   caught. `code-review` (high) before the PR found 7 issues — all fixed. Precedent checked: Tab-Translator-Pro stores one bend size and tags for slides/graces — lossy, not adopted.
+
+## ▶ Phase W3 part 1 — MIDI in: file import + Web MIDI step entry (2026-12-12)
+
+- **Pure core in `src/write/`** (headless, vitest `midiIn.test.ts`, 32 tests, 10 mutations all caught):
+  - `fingering.ts` — string/fret choice. A shape puts each pitch on its own string; **hand span is a hard limit**
+    (`MAX_SPAN` 4 frets, opens free); costs = position, span > 3, hand movement (a hand at position p reaches
+    p…p+3 without moving; an open string costs from above 3rd position), cursor-string bonus for a single note.
+    `placeChord` (one chord, step entry) and `fingerSequence` (Viterbi over a whole part, file import). Pitches no
+    string reaches are **left out and counted, never moved an octave**; too many pitches → an inner one goes.
+  - `midiFile.ts` — `parseSmf` (format 0/1/2, running status, SysEx, tempo/meter/key/marker metas, SMPTE → 480)
+    and `midiToEditScore(bytes, {title})` → `{ score, report }`. One tab track per track (per channel only when
+    a track's channels have **different programs** — AlphaTab's own MIDI puts a track's bends on a second channel);
+    channel 10 (drums) left out and counted. Tuning per part: the first of guitar / Drop D / 7-string / bass 4 /
+    bass 5 (bass first for GM 33–40 or a "bass" name) that reaches every note. Rhythm: onsets and ends snap to a
+    16th grid, or an eighth-triplet grid in a quarter where ≥ 2 onsets sit clearly closer to it (dotted-quarter
+    chunks, straight only, in compound meters); one voice per part (a note still sounding at the next chord is cut,
+    counted); spelled with `spellSpan` (no value crosses a beat unless it starts on one), notes over a beat or bar
+    line are **tied**; every bar sums exactly (exact rests fill). Meter changes at bar lines, first tempo → score,
+    tempo changes at bar starts → `bar.tempo` (inside a bar: counted), key metas → `bar.key`, markers → sections.
+    `midiImportSummary` = the toast. Corpus: every GP file → AlphaTab's MIDI export → import: **89 % of compared
+    bars (312/351) have exactly the same onset pitches**; the rest are graces / dead notes / voice 2.
+  - `stepEntry.ts` — `enterPitches(score, cursor, midis, step)`: places the chord near the hand (`handBefore` =
+    the last fretted beat, 16 beats back), a rest at the cursor first takes the **step length** (the last length
+    key), a beat with notes keeps its length; cursor steps right (adds a bar at the end) onto the top note's
+    string. Out of range → refused with the range; partly out → written, `note` names what was left out.
+  - `midiInput.ts` — `readMidiMessage`, `createChordCollector` (keys pressed together are one chord, committed
+    when the LAST key goes up; drums ignored), browser glue `connectMidiInput` over `navigator.requestMIDIAccess`
+    (devices plugged in later are attached too). `hasWebMidi()` — **Safari has none**: the button is hidden.
+- **UI:** Open reads `.mid` (sniffFormat `midi`: MThd or .mid/.midi) → `midiToEditScore` → GP bytes → `loadFile`
+  as `<name>.gp`, header label "MIDI (read as tab)", toast = the summary. Write toolbar **MIDI keyboard** toggle
+  (only with Web MIDI); status line under the where-line (device, step length, keys held); length keys and the
+  dot also set the step length; leaving Write disconnects. App success toasts now go after 8 s (errors stay).
+- Checked in Chromium at 390 / 820 / 1366 (fake Web MIDI: chord + notes → cursor on beat 4, out-of-range refused;
+  Peg as MIDI → 8 parts, 1 drum part left out, tempo 117; no overflow, no console errors; no button without Web MIDI).
+- **Not yet (W3 part 2+):** live take (record while a click plays, then quantise with the same grid code),
+  `csm:edit:v1` "Edit in Chord Sheet Maker" (contract change in `HANDOFF-CONTRACT.md` first, then TTP + Pro),
+  a part picker / tuning choice on MIDI import, MIDI-keyboard rests (a pedal or a key).
 
 ## ▶ Family chord grammar — third copy (2026-12-02)
 
