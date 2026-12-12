@@ -25,7 +25,7 @@ The family is **recognize → write → finish** (was "normalize" until 2026-12-
 
 **This repo is the family's score & tab editor (the "write" stage).** Design canvas:
 https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in (part 1 ✅ MIDI file import, Web MIDI step entry; part 2 ✅ live take; part 3 ✅ `csm:edit:v1` Edit in Chord Sheet Maker from TTP and Pro; follow-up ✅ MIDI part + tuning picker), W4 Library ✅ (songs + setlists)
-(`docs/FAMILY-DESIGN.md` §5; its W4 row still has to be added in all three repos together). **Session handoff (state, gotchas, open items, how to verify):
+(`docs/FAMILY-DESIGN.md` §5, W4 row added in all three repos 2026-12-12). **Session handoff (state, gotchas, open items, how to verify):
 `docs/SESSION-HANDOFF-AND-INTEGRATION.md` → "Start here".**
 
 ## ▶ Phase W1 — the family shell (2026-12-02) — read first for UI work
@@ -294,7 +294,7 @@ Design: `docs/superpowers/specs/2026-12-12-w4-library-design.md`; plan: `docs/su
   work back (with its song id). Opened files (GP / MusicXML / ChordPro looked at in Chart) never join.
 - **Stored as the editor's own model** (`EditScore` + cursor), never GP bytes (GP7 reduces bend curves). Pure core
   `src/library/model.ts` (`SongRecord`, `Setlist`, `newId`, `listSongs` newest-first + accent-folded search,
-  setlist ops that never mutate, `buildBackup` / `parseBackup` / `mergeBackup` newer-`updatedAt`-wins).
+  setlist ops that never mutate, `buildBackup` / `parseBackup`; `isSongRecord` checks artist and every cursor field).
   `src/library/store.ts`: `createLibraryStore(backend)` — in-memory state + `subscribe` (React `useSyncExternalStore`),
   writes to the backend **one at a time, in order**; a failing backend sets `available:false` and never throws
   (Write keeps working; the Library shows a warning). `idbBackend('csm-library')` (stores `songs`, `setlists`, keyPath
@@ -308,14 +308,18 @@ Design: `docs/superpowers/specs/2026-12-12-w4-library-design.md`; plan: `docs/su
   `cursor`), ⋯ = Open in Chart · Duplicate · Rename (inline, Enter/blur saves, Escape cancels) · Add to setlist (or New
   setlist) · Delete. **The song open in Write can't be deleted** (button disabled, says why). Deletes (songs and
   setlists) hide at once and commit when the Undo toast ends / is dismissed / the place is left. Setlists: New,
-  rename, ▲ ▼ ✕, Play set, Delete. Back up = one `.json` (`app: 'chord-sheet-maker', kind: 'library', v: 1`), Restore
-  merges (Undo = `replaceAll` of the snapshot); the file input has **no `accept`** (iOS).
+  rename, ▲ ▼ ✕, Play set, Delete. Back up = one `.json` (`app: 'chord-sheet-maker', kind: 'library', v: 1`). Restore
+  merges **record by record** (newer `updatedAt` wins; never clears the stores, so songs another tab saved survive) and
+  returns a `RestoreUndo`: Undo puts back only what it touched. Pending deletes are committed before Restore, Play set
+  and opening a song. `load()` leaves out records that aren't songs/setlists. `syncWriteSlot`: the open song renamed or
+  restored in the Library reaches Write's slot, so Write doesn't save the old copy back. The file input has **no `accept`** (iOS).
 - **Play set** (App `playSet {setlistId, index}`): the song → `editToGpBytes` → `loadFile` → Chart with a set bar
   "Name · 3 of 12 · ◀ Previous · Next ▶ · ✕". Any other file opened ends the set (`setFileRef` = the name it loaded).
-- Tests: `src/library/__tests__/model.test.ts` (11) + `store.test.ts` (8), `view.test.ts` (id), places test.
+- Tests: `src/library/__tests__/model.test.ts` + `store.test.ts` (20 together), `view.test.ts` (id), places test. A fresh
+  whole-branch review found 4 important issues (all fixed, each RED→GREEN or browser-checked); 4 minors deferred (handoff doc).
   Checked in Chromium (vite preview) at 390 / 820 / 1366: the whole flow above, migration, no overflow, no errors.
 - **Not yet:** device check (iPhone/iPad Safari: IndexedDB, file picker for Restore, eviction after weeks unused);
-  sync between devices; per-song notes in setlists; FAMILY-DESIGN §5 W4 row (all three repos together).
+  sync between devices; per-song notes in setlists. FAMILY-DESIGN §1 Library line and §5 W4 row: done in all three repos.
 
 ## ▶ Family chord grammar — third copy (2026-12-02)
 

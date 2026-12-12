@@ -33,7 +33,7 @@ Use the family name. Tab Translator Pro already uses all of them except "Chart s
 | The chart | **Chart** | Views are tabs on the chart (TTP: Chart · Grid · Tab · Lyrics; Pro: Fake book · Slash-Rhythm · Tab · Lyrics). |
 | Editing | **Edit** | A toggle on the chart, not a place of its own. |
 | The app's own job | **Listen** (TTP) / **Write** (Chord Sheet Maker) / **Perform** (Pro) | The one place that differs between apps. Write is the hand editor (notation + tab, MIDI in/out); in TTP and Pro, editing stays an **Edit** toggle on the chart. |
-| Saved songs | **Library** | Songs + setlists (+ Backup in Pro). |
+| Saved songs | **Library** | Songs + setlists (+ Backup in Pro and Chord Sheet Maker). In Chord Sheet Maker a song is a tab written or edited in Write; opened files don't join. |
 | Send or save out | **Share** | One sheet, grouped by what each row is for (§3). Not "Export". |
 | Chart look | **Chart settings** | Sliders icon on the chart toolbar; groups differ per app. |
 | A tapped chord | **Chord sheet** | Bottom sheet: notes + intervals, match %, Hear it, Change chord, Could also be, diagrams. |
@@ -120,6 +120,7 @@ Each row says what it is for in one short line. Format names stay as accessible 
 | W2a | Lab | **Write**: the Write place — cursor on the AlphaTab score, fret keypad (two-digit frets), lengths and dots, rests, insert/delete beats and bars, undo/redo, blank templates (guitar, Drop D, 7-string, bass), Chart → Edit and Done → Chart ✅ 2026-12-02 |
 | W2b | Lab | Write extras: techniques, chord symbols, repeats and endings, sections, meter/key changes, tuning and capo per track ✅ 2026-12-12 (bends, slides and grace notes too) |
 | W3 | Lab · TTP · Pro | MIDI in: Web MIDI step entry + live take (Chrome/Edge/Firefox; Safari has no Web MIDI), MIDI file import, `csm:edit:v1` "Edit in Chord Sheet Maker" from TTP (its tab as AlphaTex) and Pro (a picked score file) ✅ 2026-12-12 |
+| W4 | Lab | **Library**: every piece of Write work is a song that saves itself (opened files don't join); search, open in Write or Chart, duplicate, rename, delete with Undo; setlists with order and Play set (Chart + Previous / Next); Back up / Restore (one `.json`) ✅ 2026-12-12 |
 
 ## 6. Checklist for any UI change
 
