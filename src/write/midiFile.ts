@@ -113,7 +113,8 @@ export function parseSmf(bytes: Uint8Array): Smf {
         else if (type === 0x06) smf.markers.push({ tick, text: latin1(d) });
         else if (type === 0x2f) break;
       } else if (st === 0xf0 || st === 0xf7) {
-        q += vlq();
+        const n = vlq(); // read the length first: `q += vlq()` would add it to q from before the length bytes
+        q += n;
       } else if (st >= 0x80) {
         const kind = st & 0xf0;
         const ch = st & 0x0f;
@@ -412,11 +413,13 @@ export function midiToEditScore(bytes: Uint8Array, opts: { title?: string } = {}
     const snapped = part.notes
       .map((n) => {
         const s0 = toModel(n.tick, ppq);
-        const s = nearest(points, s0);
+        let s = nearest(points, s0);
+        // A note rounding onto the song's last bar line starts on the grid point before it instead.
+        if (s >= songEnd) s = [...points].reverse().find((x) => x < songEnd) ?? 0;
         if (Math.abs(s - s0) > TICKS_PER_QUARTER / 8) report.moved++;
         let e = nearest(points, toModel(n.end, ppq));
         if (e <= s) e = after(points, s);
-        return { start: Math.min(s, songEnd - 1), end: Math.min(e, songEnd), midi: n.midi };
+        return { start: s, end: Math.min(e, songEnd), midi: n.midi };
       })
       .sort((a, b) => a.start - b.start || a.midi - b.midi);
     report.notes += snapped.length;

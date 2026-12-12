@@ -108,6 +108,16 @@ describe('reading a MIDI file', () => {
       { tick: 480, end: 1440, midi: 64, velocity: 80, channel: 0 },
     ]);
   });
+  test('a SysEx event is skipped whole (GM reset before the first note)', () => {
+    const f = parseSmf(smf([[[0, [0xf0, 5, 0x7e, 0x7f, 9, 1, 0xf7]], ...note(0, 480, 60)]]));
+    expect(f.tracks[0].notes).toEqual([{ tick: 0, end: 480, midi: 60, velocity: 90, channel: 0 }]);
+  });
+  test('a short last note that rounds onto the final bar line is kept', () => {
+    const { score, report } = midiToEditScore(smf([[...note(1900, 10, 60)]], 480, 0));
+    expect(pitchesOf(score).flat()).toEqual([[60]]);
+    for (const b of score.tracks[0].bars) expect(barTicks(b)).toBe(barCapacity(b.timeSig));
+    expect(report.notes).toBe(1);
+  });
   test('not MIDI → a readable error; isMidiBytes', () => {
     expect(isMidiBytes(new Uint8Array([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 1, 0xe0]))).toBe(true);
     expect(() => parseSmf(new TextEncoder().encode('{title: x}'))).toThrow(/not a MIDI file/);
