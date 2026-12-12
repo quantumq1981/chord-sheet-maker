@@ -13,10 +13,12 @@ import BarSheet from './BarSheet';
 import Icon from '../shell/Icon';
 import { claimPlayback, releasePlayback } from '../shell/audioSession';
 import type { AlphaTabUiSettings } from '../types/alphatab';
-import { DURATIONS, type Cursor, type Duration, type EditScore, type Technique } from './model';
+import { BEND_PRESETS, bendLabel, presetOf, type BendPresetId } from './bend';
+import { DURATIONS, SLIDE_INS, SLIDE_OUTS, type Cursor, type Duration, type EditScore, type SlideIn, type SlideOut, type Technique } from './model';
 import {
   clampCursor,
   beatAt,
+  clearGraces,
   clearNote,
   deleteBar,
   deleteBeat,
@@ -26,9 +28,13 @@ import {
   moveCursor,
   nextAccent,
   noteAt,
+  setBend,
   setChord,
   setDuration,
   setFret,
+  setGrace,
+  setSlide,
+  setSlideIn,
   toggleDead,
   toggleDot,
   toggleTechnique,
@@ -40,7 +46,10 @@ import {
 import { canRedo, canUndo, commit, redo, startHistory, undo, type History } from './history';
 import { blankScore, TEMPLATES } from './templates';
 import { editToGpBytes } from './toAlphaTex';
-import { cursorLabel, loadSaved, save, stringFromY, stringLabels } from './view';
+import {
+  alphaTabBeatIndex, beatAtTick, cursorLabel, graceDetail, loadSaved, modelBeatIndex, noteDetail, save, slideInWords, slideOutWords,
+  stringFromY, stringLabels,
+} from './view';
 
 export interface WriteSeed {
   score: EditScore;
@@ -122,8 +131,10 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
   // Phones and iPad portrait show one half of the keypad at a time (≥ 1024 px shows both).
   const [padTab, setPadTab] = useState<'notes' | 'more'>('notes');
   const [chordDraft, setChordDraft] = useState('');
+  const [graceDraft, setGraceDraft] = useState('');
   const [barSheet, setBarSheet] = useState(false);
   const chordRef = useRef<HTMLInputElement>(null);
+  const graceRef = useRef<HTMLInputElement>(null);
   const apiRef = useRef<alphaTabNS.AlphaTabApi | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const entryRef = useRef<FretEntry>({ digits: '', at: 0 });
@@ -180,6 +191,12 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     else apply((s, c) => toggleTechnique(s, c, id));
   }, [apply]);
 
+  const commitGrace = useCallback(() => {
+    const fret = Number(graceDraft.trim());
+    const error = apply((s, c) => (graceDraft.trim() === '' ? clearGraces(s, c) : setGrace(s, c, fret)));
+    if (!error) graceRef.current?.blur(); // iOS: put the keyboard away
+  }, [apply, graceDraft]);
+
   const commitChord = useCallback(() => {
     apply((s, c) => setChord(s, c, chordDraft));
     chordRef.current?.blur(); // iOS: put the keyboard away
@@ -223,7 +240,9 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
   };
   const modelBeat = useCallback((c: Cursor) => {
     const sc = apiRef.current?.score;
-    return sc?.tracks[c.track]?.staves[0]?.bars[c.bar]?.voices[0]?.beats[c.beat] ?? null;
+    // Grace beats are drawn before their beat: count them to find the model beat's own.
+    const bar = historyRef.current?.present.score.tracks[c.track]?.bars[c.bar];
+    return sc?.tracks[c.track]?.staves[0]?.bars[c.bar]?.voices[0]?.beats[alphaTabBeatIndex(bar, c.beat)] ?? null;
   }, []);
 
   const placeBox = useCallback(() => {
@@ -274,7 +293,9 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     const beat = lk.getBeatAtPos(x, y);
     if (!beat) return;
     const barIndex = beat.voice.bar.index;
-    const beatIndex = beat.index;
+    const voiceIndex = beat.voice.index;
+    const atIndex = beat.index;
+    const atTick = beat.playbackStart;
     const note = lk.getNoteAtPos(beat, x, y);
     const bb = lk.findBeat(beat);
     setHistory((h) => {
@@ -287,6 +308,9 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
         const step = vb.h / n;
         string = stringFromY(y, vb.y + step / 2, vb.y + vb.h - step / 2, n);
       }
+      // Voice 1: by position (a grace → its beat). Voice 2 (read-only): the voice-1 beat sounding then.
+      const modelBar = h.present.score.tracks[h.present.cursor.track]?.bars[barIndex];
+      const beatIndex = voiceIndex === 0 ? modelBeatIndex(modelBar, atIndex) : beatAtTick(modelBar, atTick);
       const c = clampCursor(h.present.score, { ...h.present.cursor, bar: barIndex, beat: beatIndex, string });
       return commit(h, { score: h.present.score, cursor: c });
     });
@@ -377,6 +401,10 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
   // The chord field shows the beat's name; it follows the cursor.
   const beatChord = score ? beatAt(score, cursor)?.chord ?? '' : '';
   useEffect(() => { setChordDraft(beatChord); }, [beatChord, cursor.track, cursor.bar, cursor.beat]);
+  // The grace field shows the grace fret on the cursor's string (one grace beat only).
+  const graceBeats = score ? beatAt(score, cursor)?.graces : undefined;
+  const graceHere = graceBeats?.length === 1 ? graceBeats[0].notes.find((n) => n.string === cursor.string)?.fret : undefined;
+  useEffect(() => { setGraceDraft(graceHere === undefined ? '' : String(graceHere)); }, [graceHere, cursor.track, cursor.bar, cursor.beat, cursor.string]);
 
   // ─── empty state ───
   if (!history || !score) {
@@ -499,7 +527,13 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
 
         <aside className={`write-pad write-pad--${padTab}`} aria-label="Keypad">
           <p className="write-pad__where" aria-live="polite">
-            {cursorLabel(score, cursor)}{fretHere !== undefined ? ` · fret ${fretHere}` : ''}{current?.chord ? ` · ${current.chord}` : ''}
+            {[
+              cursorLabel(score, cursor),
+              fretHere !== undefined ? `fret ${fretHere}` : '',
+              noteDetail(noteHere),
+              graceDetail(track?.bars[cursor.bar], cursor.beat),
+              current?.chord ?? '',
+            ].filter(Boolean).join(' · ')}
           </p>
           <div className="view-controls write-pad__tabs" role="tablist" aria-label="Keypad">
             {(['notes', 'more'] as const).map((t) => (
@@ -565,7 +599,51 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
                 );
               })}
             </div>
+            <div className="write-shape">
+              <label>
+                <span>Bend</span>
+                <select value={noteHere?.bend ? (presetOf(noteHere.bend) ?? 'file') : ''} disabled={!noteHere}
+                  onChange={(e) => apply((s, c) => setBend(s, c, (e.target.value || null) as BendPresetId | null))}>
+                  <option value="">None</option>
+                  {noteHere?.bend && !presetOf(noteHere.bend) && (
+                    <option value="file" disabled>{`From the file: ${bendLabel(noteHere.bend).replace(/^bend /, '')}`}</option>
+                  )}
+                  {BEND_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                </select>
+              </label>
+              <label>
+                <span>Slide</span>
+                <select value={noteHere?.slide ?? ''} disabled={!noteHere}
+                  onChange={(e) => apply((s, c) => setSlide(s, c, (e.target.value || null) as SlideOut | null))}>
+                  <option value="">None</option>
+                  {SLIDE_OUTS.map((x) => <option key={x} value={x}>{slideOutWords(x)}</option>)}
+                </select>
+              </label>
+              <label>
+                <span>Slide in</span>
+                <select value={noteHere?.slideIn ?? ''} disabled={!noteHere}
+                  onChange={(e) => apply((s, c) => setSlideIn(s, c, (e.target.value || null) as SlideIn | null))}>
+                  <option value="">None</option>
+                  {SLIDE_INS.map((x) => <option key={x} value={x}>{slideInWords(x).replace(/^slide in /, '')}</option>)}
+                </select>
+              </label>
+            </div>
             <p className="write-pad__hint">{noteHere ? 'Applies to the note on this string.' : 'Put a note on this string to add a technique.'}</p>
+            <form className="write-chord" onSubmit={(e) => { e.preventDefault(); commitGrace(); }}>
+              <label htmlFor="write-grace-input">Grace</label>
+              <input id="write-grace-input" ref={graceRef} value={graceDraft} placeholder="fret"
+                inputMode="numeric" pattern="[0-9]*" maxLength={2} enterKeyHint="done" disabled={!current || current.rest}
+                aria-describedby="write-grace-hint"
+                onChange={(e) => setGraceDraft(e.target.value.replace(/\D/g, ''))}
+                onKeyDown={(e) => { if (e.key === 'Escape') { setGraceDraft(graceHere === undefined ? '' : String(graceHere)); e.currentTarget.blur(); } }} />
+              <button type="submit" className="btn-quiet" disabled={!current || current.rest}>Set</button>
+              {Boolean(graceBeats?.length) && (
+                <button type="button" className="btn-quiet" onClick={() => { apply(clearGraces); }}>Remove</button>
+              )}
+            </form>
+            <p className="write-pad__hint" id="write-grace-hint">
+              {graceBeats && graceBeats.length > 1 ? `${graceDetail(track?.bars[cursor.bar], cursor.beat)} from the file lead into this beat.` : 'A grace note before this beat, on this string.'}
+            </p>
             <form className="write-chord" onSubmit={(e) => { e.preventDefault(); commitChord(); }}>
               <label htmlFor="write-chord-input">Chord</label>
               <input id="write-chord-input" ref={chordRef} value={chordDraft} placeholder="Am7"

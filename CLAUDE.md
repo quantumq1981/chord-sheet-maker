@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-12
+Last updated: 2026-12-12 (W2b part 3)
 
 ---
 
@@ -24,7 +24,7 @@ The family is **recognize → write → finish** (was "normalize" until 2026-12-
 - **Shared design rules — `docs/FAMILY-DESIGN.md`** (the same file in all three repos; change all three together). One name per thing (Open · Chart · Listen/Write/Perform · Library, Share, Chart settings, chord sheet, toasts), two themes with one brand orange (Desk `#b8350f` / Stage `#ff6b35`), Share-sheet order, the cross-repo order of work and a checklist for every UI change. Family design canvas: https://claude.ai/artifact/V6cspD2hdxLg4nRr7UEy3Q (private). **Before any UI work in this repo, read it and check the change against the other two apps.**
 
 **This repo is the family's score & tab editor (the "write" stage).** Design canvas:
-https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 bends/slides/grace), W3 MIDI in
+https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in
 (`docs/FAMILY-DESIGN.md` §5). **Session handoff (state, gotchas, open items, how to verify):
 `docs/SESSION-HANDOFF-AND-INTEGRATION.md` → "Start here".**
 
@@ -143,6 +143,31 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   placement): section, meter, key, tempo, repeat start / end ×n, endings 1–4, tuning, capo. Refusals show **inside
   the sheet** (on a phone it covers the toast). Each field's draft resets only from its own value. Keys pressed with
   focus in an open dialog don't reach the keypad shortcuts.
+
+## ▶ Phase W2b part 3 — bends, slides, grace notes (2026-12-12)
+
+- **Model:** `EditNote.bend?: {kind, points: {at, q}[]}` (kind = AlphaTab's 8 bend types, `at` 0–60, `q` quarter
+  tones), `slide?` (`SLIDE_OUTS` ss sl sou sod psd psu), `slideIn?` (sib sia); `EditBeat.graces?: GraceBeat[]` — the
+  grace beats **before** that beat (`onBeat` for GP's on-beat type). Invariant: **a rest never holds graces**;
+  `isPadding(b)` (rest, no chord, no graces) is the one predicate every op uses to decide what time it may take.
+- **Read (`fromAlphaTab`):** graces attach to the next main beat; a bend-grace, graces before a rest/full-bar rest
+  or trailing at a bar's end are dropped and counted. Harmonics (type > 1), trills, tremolo, whammy and fades are
+  counted under "other effects". Tempo: the **last** automation at a bar's start wins; only `ratioPosition > 0`
+  counts as a change inside a bar.
+- **Write (`toAlphaTex`):** `{sib|sia}`, `{ss…}`, `{be kind (at q …)}`; graces as `{gr}` / `{gr ob}` beats before
+  their beat. **`editToGpBytes` exports `gpForm(score)`**: GP7 holds at most 4 bend points with one shared middle
+  value, so `bend.ts` `gpBendPoints` reduces a curve (flat runs, flat tail, then origin → peak → plateau end →
+  destination). Preset curves are GP7-exact. Corpora (ours 28 + TTP 78 files): every bend keeps its peak, every
+  slide/slide-in/grace survives, and a second GP7 trip is a fixed point.
+- **Ops:** `setBend(preset|null)`, `setSlide`, `setSlideIn`, `setGrace(fret)` (one 1/8 grace before the beat, on
+  the cursor's string; refused on a rest or when the file put 2+ graces there), `clearGraces`. `makeRest` and
+  clearing a beat's last note drop its graces.
+- **View:** AlphaTab draws graces as beats, so `view.ts` maps indices both ways (`alphaTabBeatIndex`,
+  `modelBeatIndex`); voice-2 taps go by tick (`beatAtTick`) — this also fixed a voice-2 tap using voice 2's own index.
+- **UI:** Techniques pad gains Bend / Slide / Slide in selects (stacked one per row ≥ 1024 px, three across below)
+  and a Grace field (numeric). The where-line names bend, slides and graces.
+- Tests: `src/write/__tests__/bendSlideGrace.test.ts` (24, corpus GP7 trip ~21 s, 120 s budget). 13 mutations, all
+  caught. Precedent checked: Tab-Translator-Pro stores one bend size and tags for slides/graces — lossy, not adopted.
 
 ## ▶ Family chord grammar — third copy (2026-12-02)
 

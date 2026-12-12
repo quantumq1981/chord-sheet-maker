@@ -13,9 +13,10 @@
 | W1 shell | #252 (+ Pro #402, TTP #186) | Places Open · Chart, one Share sheet (adds Guitar Pro · MIDI · AlphaTex), Chart settings sheet, system font, shared icons, AlphaTab playback; AlphaTab worker files copied to `dist/assets/` (renders went from a 20 s timeout to ~1 s) |
 | W2a Write | #253 (+ Pro #403, TTP #188) | The **Write** place: hand editing of tab — cursor, fret keypad (two-digit frets), lengths/dots/rests, insert/delete beats and bars, undo/redo, blank templates, play from cursor, Chart → **Edit** / **Done** → Chart |
 | W2b part 1 | #258 | Voice 2 carried read-only (no longer lost on Done), technique keys, chord names through the family chord grammar (also on rests) |
-| W2b part 2 | this branch (`claude/serene-faraday-5sk8tn`) | Bar and track sheet: sections, meter and key changes, tempo changes, repeats, endings, tuning, capo; mid-bar tempo changes now reported instead of lost |
+| W2b part 2 | #259 | Bar and track sheet: sections, meter and key changes, tempo changes, repeats, endings, tuning, capo; mid-bar tempo changes now reported instead of lost |
+| W2b part 3 | this branch (`claude/serene-faraday-5sk8tn`) | Bends (exact curves + 6 presets), slides out and in, grace notes: read, kept, written, edited; other effects (harmonics, trills, tremolo, whammy, fades) counted by name |
 
-Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1", "Phase W2b part 2"). Tests: 483 passing (`npm test`), `npm run build` clean.
+Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1", "Phase W2b part 2", "Phase W2b part 3"). Tests: 509 passing (`npm test`), `npm run build` clean.
 
 ### How Write works (one paragraph)
 AlphaTab has no editor, so `src/write/` keeps its **own model** (string 0 = lowest, tuning low → high, 960 ticks
@@ -34,6 +35,13 @@ whatever it can't hold yet; Done loads the edited score back into Chart as `<tit
 - Frets from a file are kept as written; only typed frets stop at 24.
 - A worker render's bounds arrive **after** `renderFinished`: place overlays on `postRenderFinished`.
 - `.gp` files are zips; `sniffFormat` checks the GP extension before ZIP magic, so name generated files `*.gp`.
+- **Bends through GP7:** GPIF holds origin, two middles sharing ONE value, and a destination. The exporter writes
+  nothing for > 4 points and flattens differing middles — `gpForm`/`gpBendPoints` reduce a curve before export
+  (peak kept). AlphaTex `be` keeps the exact curve. A 2-point `custom` bend reads back as `bend`.
+- **Graces:** a lone grace beat is always read as an eighth; a bend-grace (type 3) becomes a real 1/32 beat in GP7
+  (corrupts the bar sum) → dropped and counted. A shift/legato slide with no following note is dropped by AlphaTab.
+- Tempo automations: a bar can hold the same tempo twice at position 0 — take the **last**; only `ratioPosition > 0`
+  is a change inside a bar (1 in the corpus; part 2's "23" counted these duplicates).
 - Re-render after an edit ≈ 0.4 s on a 117-bar, 9-track score (Peg). Fine for now; incremental render is a later lever.
 
 ### Open items
@@ -48,9 +56,15 @@ whatever it can't hold yet; Done loads the edited score back into Chart as `<tit
    **Still open (owner, real devices):** iPad Safari; Play from the cursor with the silent switch on (audio can't be
    judged in a simulator); W1's print from Share and playback.
 2. **W2b — Write extras** (plan in `FAMILY-DESIGN.md` §5). **Part 1 done 2026-12-12** (voice 2 carried,
-   techniques, chord names) and **part 2 done 2026-12-12** (bar marks, tuning, capo — see CLAUDE.md). Left for part 3:
-   - Bends, slides, grace notes (still counted as "not editable"; Peg has 58, Lowdown 116).
-   - Tempo changes inside a bar (23 in the corpus) are reported, not kept: holding them needs a beat-level tempo.
+   techniques, chord names), **part 2 done 2026-12-12** (bar marks, tuning, capo) and **part 3 done 2026-12-12**
+   (bends, slides, grace notes — see CLAUDE.md). Left over:
+   - **iOS check of part 3** (selects, grace numeric keyboard on the docked pad): a cloud simulator only opens
+     public URLs, so it runs against the Pages build after merge.
+   - Counted, not editable: artificial harmonics (384 in the corpus), trills, tremolo, whammy, fades, bend-graces,
+     graces before rests; one tempo change inside a bar in the corpus (needs beat-level tempo — not worth it yet).
+   - Bend editing is presets only (½, full, 1½, bend-release, pre-bend, pre-bend-release); a file's own curve is kept
+     and shown as "From the file". A curve editor is possible later. More than one grace before a beat is kept but
+     only a single grace can be typed.
    - Possible later: rehearsal-letter editing (a file's letter is kept; there's no field for it), endings 5–8 in the
      sheet (the model takes up to 8), retune that keeps pitch (moves frets) as an option next to keep-frets.
    - Shared-doc wording (change in all three repos together, never here alone): `docs/CHORD-GRAMMAR.md`'s table says
@@ -75,7 +89,11 @@ W2b part 1 run: Peg → Edit → low E, type 5 → (phone: Techniques tab) P.M.,
 W2b part 2 run: Peg → Edit → → (bar 2) → Bar and track: Section `Intro`, Key Bb major, repeat start + end ×2,
 Ending 1, Meter 1/4 (refused in the sheet: "Bar 2 has more than 1/4"), Tempo 99, Tuning Drop D, Capo 2 → Esc → Done →
 Edit: every mark is back, the same in all 8 tracks. At 390 px also: a half-typed section survives a tempo change, and
-`7` pressed in the sheet types no fret. Check no
+`7` pressed in the sheet types no fret.
+W2b part 3 run: New tab · Guitar → 5 → (phone: Techniques) Bend full, Slide legato, Slide in from below, Grace 3 →
+Set → reload (kept); `carlton-larry-emotions_wound_us_so.gp4` and `Robben Ford - Aint Got Nothin…gp` → Edit →
+arrow through 120 beats, tapping the cursor's own spot on each beat with graces: the tap lands on the same beat
+(23/23). Check no
 horizontal overflow and no console errors. Mutation-check new ops (break them, confirm a test fails).
 
 ---
