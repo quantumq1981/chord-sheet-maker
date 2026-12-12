@@ -19,8 +19,8 @@
 | W3 part 2 | #263 | Live take: Record from bar N (count-in, click), play, Stop → quantised and fingered with the MIDI-file code |
 | W3 part 3 | #264 (+ TTP #196, Pro #407) | `csm:edit:v1` "Edit in Chord Sheet Maker": contract, receiver (opens in Write), senders in Tab Translator Pro (its tab as AlphaTex) and Pro (a picked file) |
 | W3 follow-up | #265 | Open MIDI as tab: choose the parts, each part's tuning and capo before fingering; out-of-range counts live; parts past 16 now named |
-| W4 Library | this branch | The Library place: every piece of Write work is a song (saves itself), search, open in Write/Chart, duplicate, rename, delete with Undo; setlists with order and Play set (Chart + Previous/Next); backup/restore; old Write slot migrated |
-| Picker fix | this branch | The picker's counts are the import's (`partFits` runs the import's grid + fingering on the chosen parts): chord notes the strings or the hand can't hold are counted (`crowded`), in the picker and both toasts |
+| W4 Library | #266 | The Library place: every piece of Write work is a song (saves itself), search, open in Write/Chart, duplicate, rename, delete with Undo; setlists with order and Play set (Chart + Previous/Next); backup/restore; old Write slot migrated |
+| Picker fix | #266 | The picker's counts are the import's (`partFits` runs the import's grid + fingering on the chosen parts): chord notes the strings or the hand can't hold are counted (`crowded`), in the picker and both toasts |
 
 Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1", "Phase W2b part 2", "Phase W2b part 3"). Tests: 613 passing (`npm test`), `tsc -b` clean.
 
@@ -94,8 +94,11 @@ whatever it can't hold yet; Done loads the edited score back into Chart as `<tit
    (it has no tab — a slash-notation MusicXML would open in Chart only).
 4. Cleanup: dead setter-only state in `App.tsx` (`setChordProText`, `setCsmpnFakeBookText`, …) left from W1.
 5. **W4 Library — built 2026-12-12** (owner: songs + setlists, only Write work joins; CLAUDE.md "Phase W4").
-   Open: device check (iPhone/iPad Safari — IndexedDB, Restore's file picker, storage eviction); the FAMILY-DESIGN §5
-   W4 row in all three repos together; possible later: notes per song in a setlist, sync. The proposal as written: W1–W3 are done; Library is the one family place (§1: "Open · Chart · Write · Library") this repo
+   Open: device check (iPhone/iPad Safari — IndexedDB, Restore's file picker, storage eviction). FAMILY-DESIGN §5
+   W4 row and the §1 Library line: done in all three repos (2026-12-12). Deferred minors from the review: Restore
+   doesn't say how many records it skipped (or count setlist changes); `updatedAt` is compared as text (a hand-edited
+   non-ISO date could pick the wrong copy); the Songs count briefly double-subtracts while a delete is writing; one
+   failed write marks the Library unavailable for the session. Possible later: notes per song in a setlist, sync. The proposal as written: W1–W3 are done; Library is the one family place (§1: "Open · Chart · Write · Library") this repo
    still lacks (`BUILT_PLACES` = open, chart, write). Today a Write work-in-progress lives in one localStorage key
    (`csm:write:v1`) and a New/seed replaces it (Undo in a toast). Scope to decide: saved scores (the edited score as
    GP bytes + title, in IndexedDB — the bytes can be MBs, too big for localStorage), open/rename/delete with Undo,
