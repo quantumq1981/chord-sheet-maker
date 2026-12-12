@@ -118,8 +118,8 @@ Each row says what it is for in one short line. Format names stay as accessible 
 | — | TTP | "⚙ Settings" → "Chart settings"; icons from the shared paths; toast naming Pro on a decode/link arrival |
 | W1 | Lab | Shell: Open · Chart places, one Share sheet (§3, adds Guitar Pro · MIDI · AlphaTex), Chart settings sheet, system font, shared icons, AlphaTab playback ✅ 2026-12-02 |
 | W2a | Lab | **Write**: the Write place — cursor on the AlphaTab score, fret keypad (two-digit frets), lengths and dots, rests, insert/delete beats and bars, undo/redo, blank templates (guitar, Drop D, 7-string, bass), Chart → Edit and Done → Chart ✅ 2026-12-02 |
-| W2b | Lab | Write extras: techniques, chord symbols, repeats and endings, sections, meter/key changes, tuning and capo per track |
-| W3 | Lab | MIDI in: Web MIDI step entry + live take (Chrome/Edge/Firefox; Safari has no Web MIDI), MIDI file import, `csm:edit:v1` "Edit in Chord Sheet Maker" from TTP and Pro (contract change first) |
+| W2b | Lab | Write extras: techniques, chord symbols, repeats and endings, sections, meter/key changes, tuning and capo per track ✅ 2026-12-12 (bends, slides and grace notes too) |
+| W3 | Lab · TTP · Pro | MIDI in: Web MIDI step entry + live take (Chrome/Edge/Firefox; Safari has no Web MIDI), MIDI file import, `csm:edit:v1` "Edit in Chord Sheet Maker" from TTP (its tab as AlphaTex) and Pro (a picked score file) ✅ 2026-12-12 |
 
 ## 6. Checklist for any UI change
 

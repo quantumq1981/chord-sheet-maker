@@ -1,6 +1,6 @@
 # Session Handoff — chord-sheet-maker
 
-## ▶ Start here (updated 2026-12-12, W3 part 2)
+## ▶ Start here (updated 2026-12-12, W3 part 3)
 
 **Role now:** this repo is the family's **score & tab editor**, the *Write* stage of recognize → **write** → finish
 (Tab Translator Pro → Chord Sheet Maker → Chord Sheet Maker Pro). Rules shared by all three apps:
@@ -16,9 +16,10 @@
 | W2b part 2 | #259 | Bar and track sheet: sections, meter and key changes, tempo changes, repeats, endings, tuning, capo; mid-bar tempo changes now reported instead of lost |
 | W2b part 3 | #260, #261 | Bends (exact curves + 6 presets), slides out and in, grace notes: read, kept, written, edited; other effects (harmonics, trills, tremolo, whammy, fades) counted by name |
 | W3 part 1 | #262 | MIDI in: `.mid` files open as tab (strings/frets chosen, rhythm quantised, losses counted in the toast); Web MIDI step entry in Write (Chrome/Edge/Firefox) |
-| W3 part 2 | this branch (`claude/exciting-albattani-7143s8`) | Live take: Record from bar N (count-in, click), play, Stop → quantised and fingered with the MIDI-file code |
+| W3 part 2 | #263 | Live take: Record from bar N (count-in, click), play, Stop → quantised and fingered with the MIDI-file code |
+| W3 part 3 | this branch (+ TTP, Pro on the same branch name) | `csm:edit:v1` "Edit in Chord Sheet Maker": contract, receiver (opens in Write), senders in Tab Translator Pro (its tab as AlphaTex) and Pro (a picked file) |
 
-Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1", "Phase W2b part 2", "Phase W2b part 3"). Tests: 565 passing (`npm test`), `npm run build` clean.
+Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1", "Phase W2b part 2", "Phase W2b part 3"). Tests: 577 passing (`npm test`), `npm run build` clean.
 
 ### How Write works (one paragraph)
 AlphaTab has no editor, so `src/write/` keeps its **own model** (string 0 = lowest, tuning low → high, 960 ticks
@@ -83,12 +84,17 @@ whatever it can't hold yet; Done loads the edited score back into Chart as `<tit
    **Device/owner checks open:** a real MIDI keyboard in desktop Chrome (only a fake `requestMIDIAccess` was used);
    the permission prompt wording; `.mid` upload from iOS Files (no `accept` filter, so it should be selectable).
    **Part 2 done 2026-12-12** (live take — CLAUDE.md "Phase W3 part 2"; device check: real keyboard + click latency).
-   Shared-doc wording to change in all three repos together: `FAMILY-DESIGN.md` §5 W3 row → "parts 1–2 ✅".
-   Left for part 3+: `csm:edit:v1` "Edit in Chord Sheet Maker" from TTP and Pro — **contract change first** in
-   `HANDOFF-CONTRACT.md`, then both ends; overdub (play the score along with a take); MIDI-import part/tuning choice.
+   **Part 3 done 2026-12-12** (`csm:edit:v1` — CLAUDE.md "Phase W3 part 3"; FAMILY-DESIGN §5 updated in all three repos).
+   Device check open: the round trip on the deployed Pages sites (same origin) from an iPhone/iPad.
+   Later: overdub (play the score along with a take); MIDI-import part/tuning choice; Pro sending its OWN chart
+   (it has no tab — a slash-notation MusicXML would open in Chart only).
 4. Cleanup: dead setter-only state in `App.tsx` (`setChordProText`, `setCsmpnFakeBookText`, …) left from W1.
 
 ### How to verify a change
+W3 part 3 run: serve this repo's `dist/` at `/chord-sheet-maker/` and Pro's root at `/chord-sheet-maker-pro/` on ONE
+origin (the handoff is same-origin localStorage); in Pro click **Edit a tab or score in Chord Sheet Maker ↗**, pick
+`src/Steely Dan - Peg.gp4` → Write opens, toast "From Chord Sheet Maker Pro: …"; for TTP, write an envelope built
+with its engine's `buildEditEnvelope` + `scoreToAlphaTex` and open `/chord-sheet-maker/?import=edit`.
 W3 part 2 run: Write → New tab · Guitar → MIDI keyboard → Record from bar 1 → after the count-in send note
 messages stamped `data-take-start + k·500` (the counter's attribute) → Stop → `4:64 4:65 4:67 4:69 | 2:72 r2`.
 W3 part 1 run: Open a `.mid` (e.g. AlphaTab's MIDI export of Peg) → toast "Read 8 parts…", Chart draws it;

@@ -90,6 +90,7 @@ import { claimPlayback, releasePlayback } from './shell/audioSession';
 import { droppedSummary, fromAlphaTab } from './write/fromAlphaTab';
 import { editToGpBytes } from './write/toAlphaTex';
 import { midiImportSummary, midiToEditScore } from './write/midiFile';
+import { EDIT_HANDOFF_KEY, EDIT_HANDOFF_PARAM, editSeed, parseEditEnvelope, senderName } from './shell/editHandoff';
 import type { EditScore } from './write/model';
 import { buildShareGroups, type ShareRowId } from './shell/shareModel';
 import { settingsGroupsFor } from './shell/settingsModel';
@@ -2047,7 +2048,15 @@ else{window.addEventListener('load',go,{once:true});}
 
   const place: PlaceId = currentPlace(appMode, placeChoice);
   // A newly loaded file always lands on its chart.
-  useEffect(() => { setPlaceChoice('chart'); setShareOpen(false); setSettingsOpen(false); }, [loadedFilename]);
+  // A newly opened file shows in Chart — unless whoever opened it asked for another place
+  // (csm:edit:v1 opens in Write): that request is read once here, after the file's state settles.
+  const placeAfterLoadRef = useRef<'chart' | 'write' | null>(null);
+  useEffect(() => {
+    setPlaceChoice(placeAfterLoadRef.current ?? 'chart');
+    placeAfterLoadRef.current = null;
+    setShareOpen(false);
+    setSettingsOpen(false);
+  }, [loadedFilename]);
   // One spelling choice: the toolbar's sharps/flats also spells the chord text exports.
   useEffect(() => {
     setChordProUi((p) => (p.enharmonicStyle === transposeEnharmonic ? p : { ...p, enharmonicStyle: transposeEnharmonic }));
@@ -2136,6 +2145,48 @@ else{window.addEventListener('load',go,{once:true});}
     } catch (e) {
       showExportError(e instanceof Error ? e.message : String(e));
     }
+  }, [loadFile, showExportError]);
+
+  // ── csm:edit:v1 (W3 part 3): a score or tab sent here to edit, opened with ?import=edit ──
+  // Read and cleared once (a ref, so React's double effect run in dev can't read it twice).
+  const editHandoffRead = useRef(false);
+  useEffect(() => {
+    if (editHandoffRead.current) return;
+    editHandoffRead.current = true;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('import') !== EDIT_HANDOFF_PARAM) return;
+    let raw: string | null = null;
+    try {
+      raw = localStorage.getItem(EDIT_HANDOFF_KEY);
+      localStorage.removeItem(EDIT_HANDOFF_KEY);
+    } catch { /* storage blocked: parseEditEnvelope says so */ }
+    params.delete('import');
+    const query = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+    const parsed = parseEditEnvelope(raw);
+    if (!parsed.ok) { showExportError(parsed.error); return; }
+    const from = senderName(parsed.env.source);
+    void (async () => {
+      try {
+        const seed = await editSeed(parsed.env);
+        const copy = new Uint8Array(seed.chartFile.bytes.byteLength);
+        copy.set(seed.chartFile.bytes);
+        // Before loadFile, so the load's "show it in Chart" effect sends it where asked.
+        placeAfterLoadRef.current = parsed.env.open === 'chart' ? 'chart' : 'write';
+        await loadFile(new File([copy.buffer], seed.chartFile.name, { type: 'application/octet-stream' }));
+        const note = `From ${from}: ${seed.note}`;
+        if (parsed.env.open === 'chart') {
+          setPlaceChoice('chart');
+          setExportFeedback({ type: 'success', message: note });
+        } else {
+          setWriteSeed({ score: seed.score, note, nonce: Date.now() });
+          setPlaceChoice('write');
+        }
+      } catch (e) {
+        placeAfterLoadRef.current = null;
+        showExportError(`Couldn't open what ${from} sent: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    })();
   }, [loadFile, showExportError]);
 
   const downloadBytes = useCallback((bytes: Uint8Array, type: string, filename: string, done: string) => {
