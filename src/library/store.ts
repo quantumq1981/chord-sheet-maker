@@ -214,7 +214,8 @@ export async function migrateWriteSlot(
   const saved = loadSaved(storage);
   if (!saved || saved.id) return null;
   const id = newId('s');
-  await store.saveWork(id, saved.score, saved.cursor);
+  // The slot takes the id first (synchronously), so a Write place opening meanwhile uses it.
   save(storage, { ...saved, id });
+  await store.saveWork(id, saved.score, saved.cursor);
   return id;
 }

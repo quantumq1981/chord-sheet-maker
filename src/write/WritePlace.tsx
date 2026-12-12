@@ -20,6 +20,7 @@ import { recordTake, takeSummary, tempoAt, type TakeEvent } from './liveTake';
 import { startMetronome, takePosition, type Metronome } from './metronome';
 import type { TimeSig } from './model';
 import { DURATIONS, midiName, SLIDE_INS, SLIDE_OUTS, type Cursor, type Duration, type EditScore, type SlideIn, type SlideOut, type Technique } from './model';
+import { newId } from '../library/model';
 import {
   clampCursor,
   beatAt,
@@ -62,6 +63,9 @@ export interface WriteSeed {
   /** What the toast says (e.g. what was left out). */
   note: string;
   nonce: number;
+  /** A Library song being opened (W4): edits keep saving to it. Absent = a new song. */
+  songId?: string;
+  cursor?: Cursor;
 }
 
 interface Props {
@@ -72,7 +76,12 @@ interface Props {
   onDone: (score: EditScore) => void;
   /** The seed was taken in (so a remount doesn't open it again). */
   onSeedUsed?: () => void;
+  /** The open work, shortly after each change (W4: the Library saves it as song `id`). */
+  onWork?: (id: string, score: EditScore, cursor: Cursor) => void;
 }
+
+/** How long after the last change the work is handed to the Library. */
+const WORK_SAVE_MS = 600;
 
 const START: Cursor = { track: 0, bar: 0, beat: 0, string: 0 };
 const LENGTH_LABEL: Record<Duration, string> = {
@@ -116,9 +125,12 @@ const storage = (): Storage | undefined => {
 
 type Box = { left: number; top: number; width: number; height: number; stringTop: number; step: number };
 
-export default function WritePlace({ active, seed, canEditChart, onEditChart, onDone, onSeedUsed }: Props) {
+export default function WritePlace({ active, seed, canEditChart, onEditChart, onDone, onSeedUsed, onWork }: Props) {
+  // The Library song the open work is; work saved before the Library gets an id now.
+  const songIdRef = useRef<string>('');
   const [history, setHistoryState] = useState<History | null>(() => {
     const saved = loadSaved(storage());
+    songIdRef.current = saved?.id ?? newId('s');
     return saved ? startHistory(saved.score, saved.cursor) : null;
   });
   // The latest history, read synchronously so fast taps never act on a stale state
@@ -129,7 +141,7 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     historyRef.current = value;
     setHistoryState(value);
   }, []);
-  const [message, setMessage] = useState<{ text: string; undo?: History | null; error?: boolean } | null>(null);
+  const [message, setMessage] = useState<{ text: string; undo?: History | null; undoId?: string; error?: boolean } | null>(null);
   const [staves, setStaves] = useState<'tab' | 'scoreTab'>('tab');
   const [enablePlayer, setEnablePlayer] = useState(false);
   const [playing, setPlaying] = useState<'stopped' | 'loading' | 'playing'>('stopped');
@@ -170,8 +182,10 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     if (!seed || seed.nonce === lastSeed.current) return;
     lastSeed.current = seed.nonce;
     const prev = historyRef.current;
-    setHistory(startHistory(seed.score, START));
-    setMessage(seed.note || prev ? { text: seed.note || 'Opened for editing.', undo: prev } : null);
+    const prevId = songIdRef.current;
+    songIdRef.current = seed.songId ?? newId('s');
+    setHistory(startHistory(seed.score, seed.cursor ?? START));
+    setMessage(seed.note || prev ? { text: seed.note || 'Opened for editing.', undo: prev, undoId: prevId } : null);
     onSeedUsed?.();
   }, [seed, setHistory, onSeedUsed]);
 
@@ -182,10 +196,22 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     return () => window.clearTimeout(t);
   }, [message]);
 
-  // Keep the work across reloads.
+  // Keep the work across reloads, and hand it to the Library shortly after each change.
+  const onWorkRef = useRef(onWork);
+  useEffect(() => { onWorkRef.current = onWork; }, [onWork]);
+  const pendingWorkRef = useRef<(() => void) | null>(null);
   useEffect(() => {
-    save(storage(), history ? { v: 1, score: history.present.score, cursor: history.present.cursor } : null);
+    save(storage(), history ? { v: 1, score: history.present.score, cursor: history.present.cursor, id: songIdRef.current } : null);
+    if (!history) return;
+    const id = songIdRef.current;
+    const { score: s, cursor: c } = history.present;
+    const flush = () => { pendingWorkRef.current = null; onWorkRef.current?.(id, s, c); };
+    pendingWorkRef.current = flush;
+    const t = window.setTimeout(flush, WORK_SAVE_MS);
+    return () => window.clearTimeout(t);
   }, [history]);
+  // Leaving Write within the wait still saves the last change.
+  useEffect(() => () => pendingWorkRef.current?.(), []);
 
   /** Run an op; a refusal shows as a toast and is returned (the Bar and track sheet shows it too). */
   const apply = useCallback((f: (s: EditScore, c: Cursor) => OpResult): string | undefined => {
@@ -329,8 +355,10 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
 
   const startNew = useCallback((templateId: string) => {
     const prev = historyRef.current;
+    const prevId = songIdRef.current;
+    songIdRef.current = newId('s');
     setHistory(startHistory(blankScore(templateId), START));
-    setMessage(prev ? { text: 'Started a new tab.', undo: prev } : null);
+    setMessage(prev ? { text: 'Started a new tab. The last one is in the Library.', undo: prev, undoId: prevId } : null);
   }, [setHistory]);
 
   // ─── drawing ───
@@ -632,7 +660,7 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
         <p role="status" className={`status-line${message.error ? ' error' : ''}`}>
           {message.text}
           {message.undo !== undefined && (
-            <button type="button" className="btn-quiet" onClick={() => { setHistory(message.undo ?? null); setMessage(null); }}>Undo</button>
+            <button type="button" className="btn-quiet" onClick={() => { if (message.undoId) songIdRef.current = message.undoId; setHistory(message.undo ?? null); setMessage(null); }}>Undo</button>
           )}
           <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => setMessage(null)}><Icon name="close" size={16} /></button>
         </p>
