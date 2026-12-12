@@ -9,6 +9,7 @@
 // beat puts rests straight after it (later beats keep their place); lengthening
 // one uses up the rests that follow it, and is refused if a note is in the way.
 
+import { formatChordName, parseChordName } from '../chordGrammar/chordGrammar.js';
 import {
   barCapacity,
   barTicks,
@@ -16,12 +17,15 @@ import {
   emptyBar,
   MAX_FRET,
   exactRests,
+  FX_ORDER,
   type Cursor,
   type Duration,
   type EditBar,
   type EditBeat,
   type EditScore,
+  type EditNote,
   type EditTrack,
+  type Technique,
   type TimeSig,
 } from './model';
 
@@ -116,6 +120,102 @@ export function makeRest(score: EditScore, cursor: Cursor): OpResult {
   const next = withBar(score, c.track, c.bar, (bar) => ({
     ...bar,
     beats: bar.beats.map((b, i) => (i === c.beat ? { ...b, rest: true, notes: [] } : b)),
+  }));
+  return ok(next, c);
+}
+
+// ─── techniques ────────────────────────────────────────────────────────────
+
+/** Accent and heavy accent are one mark with two strengths: a note has at most one. */
+const EXCLUSIVE: Partial<Record<Technique, Technique>> = { ac: 'hac', hac: 'ac' };
+
+/** The note on the cursor's string, or undefined. */
+export function noteAt(score: EditScore, c: Cursor): EditNote | undefined {
+  return beatAt(score, c)?.notes.find((n) => n.string === c.string);
+}
+
+function withNote(score: EditScore, c: Cursor, f: (n: EditNote) => EditNote): EditScore {
+  return withBar(score, c.track, c.bar, (bar) => ({
+    ...bar,
+    beats: bar.beats.map((b, i) =>
+      i !== c.beat ? b : { ...b, notes: b.notes.map((n) => (n.string === c.string ? f(n) : n)) }),
+  }));
+}
+
+const NO_NOTE = 'Put a note on this string first.';
+
+/**
+ * Switch a technique on or off for the note on the cursor's string. The list stays
+ * in FX_ORDER (the order fromAlphaTab reads it in), so a round trip is unchanged.
+ */
+export function toggleTechnique(score: EditScore, cursor: Cursor, t: Technique): OpResult {
+  if (!FX_ORDER.includes(t)) return fail(score, cursor, `Unknown technique "${t}".`);
+  const c = clampCursor(score, cursor);
+  const note = noteAt(score, c);
+  if (!note) return fail(score, cursor, NO_NOTE);
+  const has = new Set(note.fx ?? []);
+  if (has.has(t)) has.delete(t);
+  else {
+    has.add(t);
+    const other = EXCLUSIVE[t];
+    if (other) has.delete(other);
+  }
+  const fx = FX_ORDER.filter((x) => has.has(x));
+  return ok(withNote(score, c, (n) => {
+    const { fx: _old, ...rest } = n;
+    return fx.length ? { ...rest, fx } : rest;
+  }), c);
+}
+
+/** The accent button steps none → accent → heavy accent → none. */
+export function nextAccent(note: EditNote | undefined): Technique {
+  return note?.fx?.includes('ac') || note?.fx?.includes('hac') ? 'hac' : 'ac';
+}
+
+/** Switch the note on the cursor's string between dead (x) and sounding. */
+export function toggleDead(score: EditScore, cursor: Cursor): OpResult {
+  const c = clampCursor(score, cursor);
+  const note = noteAt(score, c);
+  if (!note) return fail(score, cursor, NO_NOTE);
+  return ok(withNote(score, c, (n) => {
+    const { dead: _old, ...rest } = n;
+    return n.dead ? rest : { ...rest, dead: true };
+  }), c);
+}
+
+// ─── chord names ───────────────────────────────────────────────────────────
+
+/**
+ * Put a chord name above the cursor's beat, read with the family chord grammar
+ * (docs/CHORD-GRAMMAR.md) and stored in its spelling ("am7" → "Am7", "C^" →
+ * "Cmaj7"). "N.C." is a chord name too. Empty text removes the name. A name the
+ * grammar can't read is refused with the reason, never stored as typed.
+ */
+export function setChord(score: EditScore, cursor: Cursor, text: string): OpResult {
+  const s = ensureBeats(score, cursor);
+  const c = clampCursor(s, cursor);
+  const beat = beatAt(s, c);
+  if (!beat) return ok(score, c);
+  const typed = text.trim();
+  let chord: string | undefined;
+  if (typed) {
+    const parsed = parseChordName(typed);
+    const formatted = formatChordName(typed);
+    if (!formatted || (!parsed.ok && !parsed.noChord)) {
+      return fail(score, cursor, !parsed.ok && parsed.error === 'UNKNOWN_QUALITY' && parsed.root
+        ? `Not a chord: "${typed.slice(parsed.root.length)}" after ${parsed.root} isn't a chord type.`
+        : `Not a chord: "${typed}" should start with a note, A to G.`);
+    }
+    chord = formatted;
+  }
+  if ((beat.chord ?? undefined) === chord) return ok(score, c);
+  const next = withBar(s, c.track, c.bar, (bar) => ({
+    ...bar,
+    beats: bar.beats.map((b, i) => {
+      if (i !== c.beat) return b;
+      const { chord: _old, ...rest } = b;
+      return chord ? { ...rest, chord } : rest;
+    }),
   }));
   return ok(next, c);
 }

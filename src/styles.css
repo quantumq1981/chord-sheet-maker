@@ -2203,10 +2203,23 @@ details.share-group > summary,
 .write-strings .write-key { font-size: 15px; }
 .write-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .write-actions .btn-quiet { justify-content: center; border: 1px solid var(--line); background: var(--surface); }
+.write-pad__notes, .write-pad__more { display: flex; flex-direction: column; gap: var(--space-2); }
+.write-pad__more { padding-top: var(--space-2); border-top: 1px solid var(--line); }
+.write-pad__tabs { display: none; }
+.write-fx { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.write-fx .write-key { font-size: 14px; }
+.write-key:disabled { opacity: 0.4; cursor: default; }
+.write-chord { display: flex; align-items: center; gap: var(--space-2); }
+.write-chord label { font-size: 14px; font-weight: 600; }
+.write-chord input {
+  flex: 1; min-width: 0; height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px;
+  font: 600 16px var(--ui-font); color: var(--text); background: var(--surface);
+}
+.write-chord .btn-quiet { border: 1px solid var(--line); background: var(--surface); }
 
 /* Phones and iPad portrait: the keypad docks at the bottom like a keyboard. */
 @media (max-width: 1023px) {
-  .write-body { grid-template-columns: 1fr; padding: var(--space-2); padding-bottom: 0; }
+  .write-body { grid-template-columns: minmax(0, 1fr); padding: var(--space-2); padding-bottom: 0; }
   .write-pad {
     position: sticky; top: auto; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 15;
     border-radius: 14px 14px 0 0; padding: var(--space-2);
@@ -2215,6 +2228,9 @@ details.share-group > summary,
   .write-actions { grid-template-columns: repeat(3, 1fr); }
   .write-pad__hint { display: none; }
   .write-title { width: 46vw; }
+  .write-pad__tabs { display: flex; }
+  .write-pad--notes .write-pad__more, .write-pad--more .write-pad__notes { display: none; }
+  .write-pad__more { padding-top: 0; border-top: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .write-key:active { transform: none; } }
 @media print { .write-pad, .write-bar, .write-cursor { display: none !important; } }

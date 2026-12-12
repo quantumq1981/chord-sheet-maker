@@ -193,12 +193,17 @@ describe('AlphaTex', () => {
       first.score.tracks.forEach((t, ti) => {
         expect(back.score.tracks[ti].bars.length, f).toBe(t.bars.length);
         expect(back.score.tracks[ti].tuning, f).toEqual(t.tuning);
-        t.bars.forEach((b, bi) => b.beats.forEach((be, k) => {
-          total++;
-          // AlphaTab writes a tied note's fret from the note it is tied to.
-          const strip = (x: unknown) => JSON.stringify(x, (key, v) => (key === 'fret' ? undefined : v));
-          if (strip(back.score.tracks[ti].bars[bi].beats[k]) === strip(be)) same++;
-        }));
+        t.bars.forEach((b, bi) => {
+          const there = back.score.tracks[ti].bars[bi];
+          // Voice 1 and the carried voice 2 both count.
+          const pairs = [...b.beats.map((be, k) => [be, there.beats[k]]), ...(b.voice2 ?? []).map((be, k) => [be, there.voice2?.[k]])];
+          pairs.forEach(([be, got]) => {
+            total++;
+            // AlphaTab writes a tied note's fret from the note it is tied to.
+            const strip = (x: unknown) => JSON.stringify(x, (key, v) => (key === 'fret' ? undefined : v));
+            if (strip(got) === strip(be)) same++;
+          });
+        });
       });
       // Second trip is exact: the model is a fixed point after one normalisation.
       const again = fromAlphaTab(alphaTexToScore(toAlphaTex(back.score)));
