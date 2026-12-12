@@ -2226,6 +2226,20 @@ details.share-group > summary,
   font: 600 16px var(--ui-font); color: var(--text); background: var(--surface);
 }
 .write-chord .btn-quiet { border: 1px solid var(--line); background: var(--surface); }
+/* Bend · Slide · Slide in: kinds to choose from, so a labelled select each (a key could only toggle). */
+.write-shape { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.write-shape label { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; font-weight: 600; }
+.write-shape select {
+  width: 100%; min-width: 0; height: 44px; padding: 0 6px; border: 1px solid var(--line); border-radius: 10px;
+  font: 500 15px var(--ui-font); color: var(--text); background: var(--surface);
+}
+.write-shape select:disabled, .write-chord input:disabled, .write-chord .btn-quiet:disabled { opacity: 0.4; }
+/* The side pad (≥ 1024 px) is too narrow for three selects in a row: one per row, label beside it. */
+@media (min-width: 1024px) {
+  .write-shape { grid-template-columns: minmax(0, 1fr); }
+  .write-shape label { flex-direction: row; align-items: center; gap: var(--space-2); }
+  .write-shape label > span { flex: 0 0 4.5em; }
+}
 
 /* Phones and iPad portrait: the keypad docks at the bottom like a keyboard. */
 @media (max-width: 1023px) {
