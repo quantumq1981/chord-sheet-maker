@@ -1,6 +1,6 @@
 # Session Handoff — chord-sheet-maker
 
-## ▶ Start here (updated 2026-12-12, MIDI picker counts fixed; next phase W4 Library)
+## ▶ Start here (updated 2026-12-12, W4 Library built)
 
 **Role now:** this repo is the family's **score & tab editor**, the *Write* stage of recognize → **write** → finish
 (Tab Translator Pro → Chord Sheet Maker → Chord Sheet Maker Pro). Rules shared by all three apps:
@@ -19,9 +19,10 @@
 | W3 part 2 | #263 | Live take: Record from bar N (count-in, click), play, Stop → quantised and fingered with the MIDI-file code |
 | W3 part 3 | #264 (+ TTP #196, Pro #407) | `csm:edit:v1` "Edit in Chord Sheet Maker": contract, receiver (opens in Write), senders in Tab Translator Pro (its tab as AlphaTex) and Pro (a picked file) |
 | W3 follow-up | #265 | Open MIDI as tab: choose the parts, each part's tuning and capo before fingering; out-of-range counts live; parts past 16 now named |
+| W4 Library | this branch | The Library place: every piece of Write work is a song (saves itself), search, open in Write/Chart, duplicate, rename, delete with Undo; setlists with order and Play set (Chart + Previous/Next); backup/restore; old Write slot migrated |
 | Picker fix | this branch | The picker's counts are the import's (`partFits` runs the import's grid + fingering on the chosen parts): chord notes the strings or the hand can't hold are counted (`crowded`), in the picker and both toasts |
 
-Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1", "Phase W2b part 2", "Phase W2b part 3"). Tests: 593 passing (`npm test`), `tsc -b` clean.
+Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1", "Phase W2b part 2", "Phase W2b part 3"). Tests: 613 passing (`npm test`), `tsc -b` clean.
 
 ### How Write works (one paragraph)
 AlphaTab has no editor, so `src/write/` keeps its **own model** (string 0 = lowest, tuning low → high, 960 ticks
@@ -92,8 +93,9 @@ whatever it can't hold yet; Done loads the edited score back into Chart as `<tit
    Later: overdub (play the score along with a take); MIDI-keyboard rests; Pro sending its OWN chart
    (it has no tab — a slash-notation MusicXML would open in Chart only).
 4. Cleanup: dead setter-only state in `App.tsx` (`setChordProText`, `setCsmpnFakeBookText`, …) left from W1.
-5. **Next phase — W4 Library** (proposed 2026-12-12, needs the owner's go-ahead and a FAMILY-DESIGN §5 row in all
-   three repos). W1–W3 are done; Library is the one family place (§1: "Open · Chart · Write · Library") this repo
+5. **W4 Library — built 2026-12-12** (owner: songs + setlists, only Write work joins; CLAUDE.md "Phase W4").
+   Open: device check (iPhone/iPad Safari — IndexedDB, Restore's file picker, storage eviction); the FAMILY-DESIGN §5
+   W4 row in all three repos together; possible later: notes per song in a setlist, sync. The proposal as written: W1–W3 are done; Library is the one family place (§1: "Open · Chart · Write · Library") this repo
    still lacks (`BUILT_PLACES` = open, chart, write). Today a Write work-in-progress lives in one localStorage key
    (`csm:write:v1`) and a New/seed replaces it (Undo in a toast). Scope to decide: saved scores (the edited score as
    GP bytes + title, in IndexedDB — the bytes can be MBs, too big for localStorage), open/rename/delete with Undo,
@@ -101,6 +103,11 @@ whatever it can't hold yet; Done loads the edited score back into Chart as `<tit
    `libraryList.js` (pure list + find) and TTP's WO-6 project records (`makeProjectRecord`, IndexedDB + OPFS).
 
 ### How to verify a change
+W4 run (`npx vite preview`, the app is at `/`): Write → New tab · Guitar → type 5 → Library: 1 song; reload: still 1;
+Write → New → Bass: 2 songs (the open one badged, its Delete disabled); ⋯ Rename → "Riff"; search "riff"; Add to setlist
+→ New setlist, add the other; Setlists → Setlist 1 → ▲ → Play set → Chart "1 of 2" → Next → "2 of 2"; Delete Riff →
+Undo → Delete again → ✕ → reload: gone, the setlist shows 1 song; Back up → Restore the file → "0 new songs, 0 songs
+updated". Old-slot migration: put a `csm:write:v1` without `id` in localStorage → reload → 1 song, reload again → still 1.
 Picker-fix run: a `.mid` with a 7-note chord (C3 E3 G3 B3 D4 F4 A4) plus one F#1 → the Keys row reads "Left out: 1 note
 out of range, 1 chord note the strings or the hand can't hold"; Open → the toast lists the same two counts (on main
 the picker said "1 note out of range" while the toast said 2).

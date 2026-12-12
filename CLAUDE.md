@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-12 (MIDI picker counts = the import's; next phase: W4 Library)
+Last updated: 2026-12-12 (W4 Library: songs, setlists, Play set, backup)
 
 ---
 
@@ -24,8 +24,8 @@ The family is **recognize → write → finish** (was "normalize" until 2026-12-
 - **Shared design rules — `docs/FAMILY-DESIGN.md`** (the same file in all three repos; change all three together). One name per thing (Open · Chart · Listen/Write/Perform · Library, Share, Chart settings, chord sheet, toasts), two themes with one brand orange (Desk `#b8350f` / Stage `#ff6b35`), Share-sheet order, the cross-repo order of work and a checklist for every UI change. Family design canvas: https://claude.ai/artifact/V6cspD2hdxLg4nRr7UEy3Q (private). **Before any UI work in this repo, read it and check the change against the other two apps.**
 
 **This repo is the family's score & tab editor (the "write" stage).** Design canvas:
-https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in (part 1 ✅ MIDI file import, Web MIDI step entry; part 2 ✅ live take; part 3 ✅ `csm:edit:v1` Edit in Chord Sheet Maker from TTP and Pro; follow-up ✅ MIDI part + tuning picker)
-(`docs/FAMILY-DESIGN.md` §5). **Session handoff (state, gotchas, open items, how to verify):
+https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in (part 1 ✅ MIDI file import, Web MIDI step entry; part 2 ✅ live take; part 3 ✅ `csm:edit:v1` Edit in Chord Sheet Maker from TTP and Pro; follow-up ✅ MIDI part + tuning picker), W4 Library ✅ (songs + setlists)
+(`docs/FAMILY-DESIGN.md` §5; its W4 row still has to be added in all three repos together). **Session handoff (state, gotchas, open items, how to verify):
 `docs/SESSION-HANDOFF-AND-INTEGRATION.md` → "Start here".**
 
 ## ▶ Phase W1 — the family shell (2026-12-02) — read first for UI work
@@ -285,6 +285,38 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   nothing, bass tuning on a guitar part → "3 notes out of range", one part in Drop D + capo 2 → toast "Read 1 part",
   Write's Bar and track sheet shows Drop D and capo 2; no overflow, no console errors).
 
+## ▶ Phase W4 — the Library place: songs and setlists (2026-12-12)
+
+Design: `docs/superpowers/specs/2026-12-12-w4-library-design.md`; plan: `docs/superpowers/plans/2026-12-12-w4-library.md`.
+- **Only Write work joins the Library** (owner's decision): every piece of Write work is a song that saves itself
+  ≈ 600 ms after each change (`WritePlace` `onWork(id, score, cursor)`, flushed when Write unmounts). New, Chart → Edit
+  and a `csm:edit:v1` arrival start a **new** song instead of overwriting; their toast Undo still brings the previous
+  work back (with its song id). Opened files (GP / MusicXML / ChordPro looked at in Chart) never join.
+- **Stored as the editor's own model** (`EditScore` + cursor), never GP bytes (GP7 reduces bend curves). Pure core
+  `src/library/model.ts` (`SongRecord`, `Setlist`, `newId`, `listSongs` newest-first + accent-folded search,
+  setlist ops that never mutate, `buildBackup` / `parseBackup` / `mergeBackup` newer-`updatedAt`-wins).
+  `src/library/store.ts`: `createLibraryStore(backend)` — in-memory state + `subscribe` (React `useSyncExternalStore`),
+  writes to the backend **one at a time, in order**; a failing backend sets `available:false` and never throws
+  (Write keeps working; the Library shows a warning). `idbBackend('csm-library')` (stores `songs`, `setlists`, keyPath
+  `id`), `memoryBackend()` for tests. `saveWork` skips unchanged work (opening a song must not move it to the top);
+  `deleteSong` forgets the id (a later autosave can't resurrect it) and removes it from setlists.
+- **Migration:** the old single slot `localStorage["csm:write:v1"]` (still Write's reload copy) now carries `id`
+  (`SavedWrite.id`); `migrateWriteSlot` turns slot work without an id into a song once — the slot takes the id
+  **synchronously first**, so a Write place opening meanwhile uses the same id (no duplicate).
+- **UI `src/library/LibraryPlace.tsx`** (place `library`, in `BUILT_PLACES`; works with no file loaded): tabs Songs ·
+  Setlists. Songs: search, row = title · artist · tracks · bars · day, tap = open in Write (`WriteSeed.songId` +
+  `cursor`), ⋯ = Open in Chart · Duplicate · Rename (inline, Enter/blur saves, Escape cancels) · Add to setlist (or New
+  setlist) · Delete. **The song open in Write can't be deleted** (button disabled, says why). Deletes (songs and
+  setlists) hide at once and commit when the Undo toast ends / is dismissed / the place is left. Setlists: New,
+  rename, ▲ ▼ ✕, Play set, Delete. Back up = one `.json` (`app: 'chord-sheet-maker', kind: 'library', v: 1`), Restore
+  merges (Undo = `replaceAll` of the snapshot); the file input has **no `accept`** (iOS).
+- **Play set** (App `playSet {setlistId, index}`): the song → `editToGpBytes` → `loadFile` → Chart with a set bar
+  "Name · 3 of 12 · ◀ Previous · Next ▶ · ✕". Any other file opened ends the set (`setFileRef` = the name it loaded).
+- Tests: `src/library/__tests__/model.test.ts` (11) + `store.test.ts` (8), `view.test.ts` (id), places test.
+  Checked in Chromium (vite preview) at 390 / 820 / 1366: the whole flow above, migration, no overflow, no errors.
+- **Not yet:** device check (iPhone/iPad Safari: IndexedDB, file picker for Restore, eviction after weeks unused);
+  sync between devices; per-song notes in setlists; FAMILY-DESIGN §5 W4 row (all three repos together).
+
 ## ▶ Family chord grammar — third copy (2026-12-02)
 
 **Read `docs/CHORD-GRAMMAR.md` (byte-identical in TTP, CSMP and this repo) before touching how a chord NAME is read
@@ -330,6 +362,7 @@ src/
 ├── main.tsx                     Entry point
 ├── App.tsx                      All app state, render orchestration, export logic (~2750 lines)
 ├── shell/                       Family shell: places, Share/Chart settings sheets, icons (pure models tested)
+├── library/                     W4 Library: saved songs + setlists (model.ts pure, store.ts IndexedDB, LibraryPlace.tsx)
 ├── styles.css                   UI + print media styles
 ├── models/
 │   └── ChordChartModel.ts       Token/Line/Section/Document data types
