@@ -169,6 +169,9 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   using voice 2's own index. Play from the cursor starts at the first grace leading into the beat.
 - **UI:** Techniques pad gains Bend / Slide / Slide in selects (stacked one per row ≥ 1024 px, three across below)
   and a Grace field (numeric). The where-line names bend, slides and graces.
+  **Grace and Chord commit on blur** (iOS's number pad has no return key and Safari's ✓ only blurs; checked on
+  the iPhone simulator 2026-12-12): unchanged text is a no-op (`setGrace` same fret → same score, no undo step),
+  Escape cancels via `cancelBlurRef`.
 - Tests: `src/write/__tests__/bendSlideGrace.test.ts` (28, corpus GP7 trip ~21 s, 120 s budget). 18 mutations, all
   caught. `code-review` (high) before the PR found 7 issues — all fixed. Precedent checked: Tab-Translator-Pro stores one bend size and tags for slides/graces — lossy, not adopted.
 

@@ -266,6 +266,8 @@ export function setGrace(score: EditScore, cursor: Cursor, fret: number): OpResu
     return fail(score, cursor, `This beat has ${graces.length} grace notes in a row: remove them first.`);
   }
   const g: GraceBeat = graces[0] ?? { dur: GRACE_DUR, dots: 0, tuplet: 0, rest: false, notes: [] };
+  // The same fret again (a field committed on blur and then by Set): the same score, no undo step.
+  if (g.notes.some((n) => n.string === c.string && n.fret === fret)) return ok(score, c);
   const notes = [...g.notes.filter((n) => n.string !== c.string), { string: c.string, fret }]
     .sort((a, z) => a.string - z.string);
   const next = withBar(score, c.track, c.bar, (bar) => ({
