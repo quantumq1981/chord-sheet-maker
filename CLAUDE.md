@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-12 (W3 part 1)
+Last updated: 2026-12-12 (W3 part 2)
 
 ---
 
@@ -24,7 +24,7 @@ The family is **recognize → write → finish** (was "normalize" until 2026-12-
 - **Shared design rules — `docs/FAMILY-DESIGN.md`** (the same file in all three repos; change all three together). One name per thing (Open · Chart · Listen/Write/Perform · Library, Share, Chart settings, chord sheet, toasts), two themes with one brand orange (Desk `#b8350f` / Stage `#ff6b35`), Share-sheet order, the cross-repo order of work and a checklist for every UI change. Family design canvas: https://claude.ai/artifact/V6cspD2hdxLg4nRr7UEy3Q (private). **Before any UI work in this repo, read it and check the change against the other two apps.**
 
 **This repo is the family's score & tab editor (the "write" stage).** Design canvas:
-https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in (part 1 ✅ MIDI file import, Web MIDI step entry)
+https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in (part 1 ✅ MIDI file import, Web MIDI step entry; part 2 ✅ live take)
 (`docs/FAMILY-DESIGN.md` §5). **Session handoff (state, gotchas, open items, how to verify):
 `docs/SESSION-HANDOFF-AND-INTEGRATION.md` → "Start here".**
 
@@ -208,9 +208,36 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   dot also set the step length; leaving Write disconnects. App success toasts now go after 8 s (errors stay).
 - Checked in Chromium at 390 / 820 / 1366 (fake Web MIDI: chord + notes → cursor on beat 4, out-of-range refused;
   Peg as MIDI → 8 parts, 1 drum part left out, tempo 117; no overflow, no console errors; no button without Web MIDI).
-- **Not yet (W3 part 2+):** live take (record while a click plays, then quantise with the same grid code),
-  `csm:edit:v1` "Edit in Chord Sheet Maker" (contract change in `HANDOFF-CONTRACT.md` first, then TTP + Pro),
+- **Not yet (W3 part 3+):** `csm:edit:v1` "Edit in Chord Sheet Maker" (contract change in `HANDOFF-CONTRACT.md` first, then TTP + Pro),
   a part picker / tuning choice on MIDI import, MIDI-keyboard rests (a pedal or a key).
+
+## ▶ Phase W3 part 2 — live take from a MIDI keyboard (2026-12-12)
+
+- **Pure `liveTake.ts`** (`liveTake.test.ts`, 15 tests; 10 mutations across liveTake/metronome/midiInput, all caught):
+  `recordTake(score, cursor, events, {startMs, stopMs, bpm?})` → `{score, cursor, report, error?}`. Note times are ms
+  on **performance.now()'s clock** (Web MIDI's `event.timeStamp` uses it); `startMs` = the take's first downbeat
+  (end of the count-in). `pairTake` (a key still down at Stop ends there); notes > 120 ms before the downbeat are
+  count-in notes (left out, counted `early`); ms → ticks at ONE tempo (`tempoAt` = the bar tempo in force at the
+  cursor's bar, else the score's). Bars from the cursor's bar on in **their own meters** (the last meter past the
+  end; at most `MAX_TAKE_BARS` 256), then **the same code as a MIDI file**: `midiFile.notesToBars` (extracted in this
+  phase; the MIDI import now calls it — corpus result unchanged) = grid (16ths / eighth triplets), one voice, Viterbi
+  fingering on the track's tuning + capo, ties, exact bars. Written into the cursor's track only: those bars' beats
+  are replaced (meter, key, section, tempo stay; a read-only voice 2 there goes), bars past the end are added to
+  every track with the key in force. One undo step. `takeSummary` = the toast. `clickPlan` (beats in simple time,
+  dotted quarters in 6/8 · 9/8 · 12/8), `barMs`.
+- **`metronome.ts`**: pure `takePosition` (bar ≤ 0 = count-in); browser `startMetronome({ts, bpm, countInBars, click})`
+  — Web AudioContext, 25 ms scheduler with 250 ms lookahead, accented downbeat, claims the iOS playback session;
+  returns `startMs` mapped to performance.now() with `getOutputTimestamp()` (includes output latency; falls back to
+  now − currentTime). `midiInput.connectMidiInput` gained `onNote` (every key down/up with its time stamp; drums not).
+- **UI (Write, under the MIDI line, only while the MIDI keyboard is on):** **Record from bar N** (+ a Click checkbox)
+  → one count-in bar → "Recording · bar n · beat" (the counter carries `data-take-start`) → **Stop** writes the take,
+  **Cancel** writes nothing; while recording, keys go to the take, not to step entry. Leaving Write or switching
+  MIDI off cancels a take. The click follows the cursor bar's meter for the whole take.
+- Checked in Chromium at 390 / 820 / 1366 with a fake MIDI input stamping exact times from `data-take-start`: a
+  quarter line + a half note comes back as `4:64 4:65 4:67 4:69 | 2:72 r2`; Cancel writes nothing; no overflow, no
+  console errors. **Device check open:** a real keyboard + speakers (click latency vs `getOutputTimestamp`).
+- **Not yet:** playing the existing score along with the take (overdub), tempo changes inside a take, choosing the
+  grid (16ths/8ths) or the count-in length, recording into a second voice.
 
 ## ▶ Family chord grammar — third copy (2026-12-02)
 

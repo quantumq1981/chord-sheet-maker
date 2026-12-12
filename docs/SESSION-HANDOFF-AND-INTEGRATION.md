@@ -1,6 +1,6 @@
 # Session Handoff — chord-sheet-maker
 
-## ▶ Start here (updated 2026-12-12, W3 part 1)
+## ▶ Start here (updated 2026-12-12, W3 part 2)
 
 **Role now:** this repo is the family's **score & tab editor**, the *Write* stage of recognize → **write** → finish
 (Tab Translator Pro → Chord Sheet Maker → Chord Sheet Maker Pro). Rules shared by all three apps:
@@ -15,9 +15,10 @@
 | W2b part 1 | #258 | Voice 2 carried read-only (no longer lost on Done), technique keys, chord names through the family chord grammar (also on rests) |
 | W2b part 2 | #259 | Bar and track sheet: sections, meter and key changes, tempo changes, repeats, endings, tuning, capo; mid-bar tempo changes now reported instead of lost |
 | W2b part 3 | #260, #261 | Bends (exact curves + 6 presets), slides out and in, grace notes: read, kept, written, edited; other effects (harmonics, trills, tremolo, whammy, fades) counted by name |
-| W3 part 1 | this branch (`claude/exciting-albattani-7143s8`) | MIDI in: `.mid` files open as tab (strings/frets chosen, rhythm quantised, losses counted in the toast); Web MIDI step entry in Write (Chrome/Edge/Firefox) |
+| W3 part 1 | #262 | MIDI in: `.mid` files open as tab (strings/frets chosen, rhythm quantised, losses counted in the toast); Web MIDI step entry in Write (Chrome/Edge/Firefox) |
+| W3 part 2 | this branch (`claude/exciting-albattani-7143s8`) | Live take: Record from bar N (count-in, click), play, Stop → quantised and fingered with the MIDI-file code |
 
-Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1", "Phase W2b part 2", "Phase W2b part 3"). Tests: 547 passing (`npm test`), `npm run build` clean.
+Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1", "Phase W2b part 2", "Phase W2b part 3"). Tests: 565 passing (`npm test`), `npm run build` clean.
 
 ### How Write works (one paragraph)
 AlphaTab has no editor, so `src/write/` keeps its **own model** (string 0 = lowest, tuning low → high, 960 ticks
@@ -81,13 +82,15 @@ whatever it can't hold yet; Done loads the edited score back into Chart as `<tit
 3. **W3 — MIDI in.** **Part 1 done 2026-12-12** (MIDI file import, Web MIDI step entry — CLAUDE.md "Phase W3 part 1").
    **Device/owner checks open:** a real MIDI keyboard in desktop Chrome (only a fake `requestMIDIAccess` was used);
    the permission prompt wording; `.mid` upload from iOS Files (no `accept` filter, so it should be selectable).
-   Shared-doc wording to change in all three repos together: `FAMILY-DESIGN.md` §5 W3 row → "part 1 ✅".
-   Left for part 2+: Web MIDI live take (Chrome/Edge/Firefox only; Safari has no Web MIDI, so the
-   keypad stays the iOS input), MIDI file import, and `csm:edit:v1` "Edit in Chord Sheet Maker" from TTP and Pro —
-   **contract change first** in `HANDOFF-CONTRACT.md`, then both ends.
+   **Part 2 done 2026-12-12** (live take — CLAUDE.md "Phase W3 part 2"; device check: real keyboard + click latency).
+   Shared-doc wording to change in all three repos together: `FAMILY-DESIGN.md` §5 W3 row → "parts 1–2 ✅".
+   Left for part 3+: `csm:edit:v1` "Edit in Chord Sheet Maker" from TTP and Pro — **contract change first** in
+   `HANDOFF-CONTRACT.md`, then both ends; overdub (play the score along with a take); MIDI-import part/tuning choice.
 4. Cleanup: dead setter-only state in `App.tsx` (`setChordProText`, `setCsmpnFakeBookText`, …) left from W1.
 
 ### How to verify a change
+W3 part 2 run: Write → New tab · Guitar → MIDI keyboard → Record from bar 1 → after the count-in send note
+messages stamped `data-take-start + k·500` (the counter's attribute) → Stop → `4:64 4:65 4:67 4:69 | 2:72 r2`.
 W3 part 1 run: Open a `.mid` (e.g. AlphaTab's MIDI export of Peg) → toast "Read 8 parts…", Chart draws it;
 Write → New tab · Guitar → MIDI keyboard (in Playwright: `addInitScript` replacing `navigator.requestMIDIAccess`
 with a fake input, then call its `onmidimessage`) → E chord, A3, C4 → cursor on beat 4; a note below E2 → refused.

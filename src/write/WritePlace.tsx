@@ -16,6 +16,9 @@ import type { AlphaTabUiSettings } from '../types/alphatab';
 import { BEND_PRESETS, bendLabel, presetOf, type BendPresetId } from './bend';
 import { connectMidiInput, hasWebMidi, type MidiConnection } from './midiInput';
 import { enterPitches, type StepLength } from './stepEntry';
+import { recordTake, takeSummary, tempoAt, type TakeEvent } from './liveTake';
+import { startMetronome, takePosition, type Metronome } from './metronome';
+import type { TimeSig } from './model';
 import { DURATIONS, midiName, SLIDE_INS, SLIDE_OUTS, type Cursor, type Duration, type EditScore, type SlideIn, type SlideOut, type Technique } from './model';
 import {
   clampCursor,
@@ -151,6 +154,13 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
   const [stepLen, setStepLen] = useState<StepLength>({ dur: 4, dots: 0 });
   const stepLenRef = useRef(stepLen);
   useEffect(() => { stepLenRef.current = stepLen; }, [stepLen]);
+  // ─── live take (W3 part 2): count-in, click, record, quantise on Stop ───
+  // `at` = where the take goes, fixed when Record is pressed (the cursor may move while recording).
+  const [take, setTake] = useState<{ ts: TimeSig; bpm: number; startMs: number; bar: number; beat: number; at: { track: number; bar: number } } | null>(null);
+  const [clickOn, setClickOn] = useState(true);
+  const takeEventsRef = useRef<TakeEvent[]>([]);
+  const metroRef = useRef<Metronome | null>(null);
+  const recordingRef = useRef(false);
 
   const score = history?.present.score ?? null;
   const cursor = history ? clampCursor(history.present.score, history.present.cursor) : START;
@@ -212,7 +222,9 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     setMidi((m) => ({ ...m, state: 'connecting' }));
     try {
       midiRef.current = await connectMidiInput({
-        onChord: (m) => enterChordRef.current(m),
+        // While a take records, keys go to the take, not to step entry.
+        onChord: (m) => { if (!recordingRef.current) enterChordRef.current(m); },
+        onNote: (e) => { if (recordingRef.current) takeEventsRef.current.push(e); },
         onHeld: (held) => setMidi((x) => ({ ...x, held })),
         onDevices: (devices) => setMidi((x) => ({ ...x, devices })),
       });
@@ -224,9 +236,54 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
       setMessage({ text: /denied|not allowed|security/i.test(text) ? 'MIDI access was not allowed. Allow it in the browser\'s site settings to play notes in.' : text, error: true });
     }
   }, []);
+  const cancelTake = useCallback(() => {
+    // Keys still held when the take ends must not become a step-entry chord on release.
+    midiRef.current?.resetChord();
+    metroRef.current?.stop();
+    metroRef.current = null;
+    recordingRef.current = false;
+    takeEventsRef.current = [];
+    setTake(null);
+  }, []);
+  const startTake = useCallback(() => {
+    const h = historyRef.current;
+    if (!h) return;
+    const c = clampCursor(h.present.score, h.present.cursor);
+    const ts = h.present.score.tracks[c.track]?.bars[c.bar]?.timeSig ?? { num: 4, den: 4 };
+    const bpm = tempoAt(h.present.score, c.track, c.bar);
+    takeEventsRef.current = [];
+    midiRef.current?.resetChord();
+    const metro = startMetronome({ ts, bpm, countInBars: 1, click: clickOn });
+    metroRef.current = metro;
+    recordingRef.current = true;
+    setTake({ ts, bpm, startMs: metro.startMs, bar: 0, beat: 1, at: { track: c.track, bar: c.bar } });
+  }, [clickOn]);
+  const stopTake = useCallback(() => {
+    const stopMs = performance.now();
+    const t = take;
+    const events = takeEventsRef.current;
+    cancelTake();
+    const h = historyRef.current;
+    if (!t || !h) return;
+    const at = clampCursor(h.present.score, { ...h.present.cursor, track: t.at.track, bar: t.at.bar, beat: 0 });
+    const r = recordTake(h.present.score, at, events, { startMs: t.startMs, stopMs, bpm: t.bpm });
+    if (r.error) { setMessage({ text: r.error, error: true }); return; }
+    setHistory(commit(h, { score: r.score, cursor: r.cursor }));
+    setMessage({ text: takeSummary(r.report) });
+  }, [take, cancelTake, setHistory]);
+  // The bar/beat counter while a take runs.
+  useEffect(() => {
+    if (!take) return;
+    const id = window.setInterval(() => {
+      const p = takePosition(performance.now(), take.startMs, take.ts, take.bpm);
+      setTake((x) => (x && (x.bar !== p.bar || x.beat !== p.beat) ? { ...x, ...p } : x));
+    }, 50);
+    return () => window.clearInterval(id);
+  }, [take?.startMs]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Leaving Write (or the page) lets the keyboard go.
-  useEffect(() => { if (!active && midiRef.current) stopMidi(); }, [active, stopMidi]);
-  useEffect(() => () => { midiRef.current?.disconnect(); }, []);
+  useEffect(() => { if (!active && midiRef.current) { cancelTake(); stopMidi(); } }, [active, stopMidi, cancelTake]);
+  useEffect(() => () => { metroRef.current?.stop(); midiRef.current?.disconnect(); }, []);
 
   const typeDigit = useCallback((d: number) => {
     const { fret, entry } = typeFretDigit(entryRef.current, d, Date.now());
@@ -550,7 +607,7 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
             <button type="button" className={`btn-quiet write-midi${midi.state === 'on' ? ' write-midi--on' : ''}`}
               aria-pressed={midi.state === 'on'} disabled={midi.state === 'connecting'}
               title={midi.state === 'on' ? 'Stop listening to the MIDI keyboard' : 'Play notes in from a MIDI keyboard'}
-              onClick={() => (midi.state === 'on' ? stopMidi() : void startMidi())}>
+              onClick={() => (midi.state === 'on' ? (cancelTake(), stopMidi()) : void startMidi())}>
               {midi.state === 'connecting' ? 'Connecting…' : 'MIDI keyboard'}
             </button>
           )}
@@ -618,6 +675,32 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
                 : 'MIDI is on, but no keyboard is connected. Plug one in.'}
               {midi.held.length > 0 && ` · holding ${midi.held.map(midiName).join(' ')}`}
             </p>
+          )}
+          {midi.state === 'on' && (
+            <div className="write-take" role="group" aria-label="Live take">
+              {take ? (
+                <>
+                  <button type="button" className="btn-primary write-take__stop" onClick={stopTake}>
+                    <Icon name="stop" size={16} /> Stop
+                  </button>
+                  <span className="write-take__pos" aria-live="polite" data-take-start={Math.round(take.startMs)}>
+                    {take.bar <= 0 ? `Count-in · ${take.beat}` : `Recording · bar ${take.bar} · ${take.beat}`}
+                  </span>
+                  <button type="button" className="btn-quiet" onClick={cancelTake}>Cancel</button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="btn-quiet write-take__rec" disabled={!midi.devices.length}
+                    title="A bar of clicks, then play: Stop writes the take from this bar on"
+                    onClick={startTake}>
+                    <span className="write-take__dot" aria-hidden="true" /> Record from bar {cursor.bar + 1}
+                  </button>
+                  <label className="write-take__click">
+                    <input type="checkbox" checked={clickOn} onChange={(e) => setClickOn(e.target.checked)} /> Click
+                  </label>
+                </>
+              )}
+            </div>
           )}
           <div className="view-controls write-pad__tabs" role="tablist" aria-label="Keypad">
             {(['notes', 'more'] as const).map((t) => (
