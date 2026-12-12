@@ -152,6 +152,18 @@ describe('tempo', () => {
     expect(ch.tracks[1].bars[2].tempo).toBe(100);
     expect('tempo' in setTempo(ch, at(2), null).score.tracks[0].bars[2]).toBe(false);
   });
+  test('deleting bar 1 promotes a change in bar 2 to the score tempo (it would not be written otherwise)', () => {
+    const s = setTempo(band(), at(1), 90).score;
+    const d = deleteBar(s, C0).score;
+    expect(d.tempo).toBe(90);
+    for (const t of d.tracks) expect('tempo' in t.bars[0]).toBe(false);
+    expect(roundTrip(d).tempo).toBe(90);
+    expect(viaGp(d).tempo).toBe(90);
+    // No change in the new first bar: the score tempo stays as it was.
+    expect(deleteBar(band(), C0).score.tempo).toBe(band().tempo);
+    // Deleting a later bar leaves the score tempo alone.
+    expect(deleteBar(s, at(2)).score.tempo).toBe(s.tempo);
+  });
   test('a tempo change inside a bar is counted as left out, not dropped silently', () => {
     // AlphaTab stores a beat's tempo as a master-bar automation part-way through the bar.
     const r = fromAlphaTab(alphaTexToScore('\\track "x" \\staff {tabs} \\tempo 100 3.3.4 3.3.4 3.3.4 {tempo 80} 3.3.4 | 3.3.1 |'));

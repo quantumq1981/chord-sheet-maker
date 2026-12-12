@@ -364,9 +364,20 @@ export function deleteBar(score: EditScore, cursor: Cursor): OpResult {
   const c = clampCursor(score, cursor);
   const count = score.tracks[c.track]?.bars.length ?? 0;
   if (count <= 1) return fail(score, cursor, 'A score needs at least one bar.');
+  // Bar 1's tempo is the score's tempo, never a bar mark (toAlphaTex writes no `\tempo` there). So when
+  // bar 1 goes and bar 2 held a change, that change becomes the score tempo and leaves the bar.
+  const promoted = c.bar === 0 ? score.tracks[c.track]?.bars[1]?.tempo : undefined;
   const next: EditScore = {
     ...score,
-    tracks: score.tracks.map((t) => ({ ...t, bars: t.bars.filter((_, i) => i !== c.bar) })),
+    ...(promoted !== undefined ? { tempo: promoted } : {}),
+    tracks: score.tracks.map((t) => {
+      const bars = t.bars.filter((_, i) => i !== c.bar);
+      if (promoted !== undefined && bars[0] && 'tempo' in bars[0]) {
+        const { tempo: _t, ...first } = bars[0];
+        bars[0] = first;
+      }
+      return { ...t, bars };
+    }),
   };
   return ok(next, clampCursor(next, { ...c, beat: 0 }));
 }
