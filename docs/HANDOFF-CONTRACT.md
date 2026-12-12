@@ -7,7 +7,7 @@ Lets a sender app push the current chart to **`chord-sheet-maker-pro`** with one
   - `tab-translator-pro` — the **→ Chord Sheet Maker Pro** button in the Chart panel (`sendToPro()` in `TabDecoderPro.tsx`). `source: "tab-translator-pro"`. Tab Translator turns a tab/PDF/Guitar Pro/MusicXML/Power Tab file into a chord chart, exports it as Pro's native **CSMPN** (`scoreToCSMPN()`), and hands it over.
 - **Receiver:** `chord-sheet-maker-pro` — *implemented* (PR #288, in `index.html`'s boot path; status message is `source`-aware). Purely additive; runs only when explicitly invoked, so it cannot affect any existing Pro feature (PowerTab/.ptb, slash notation, hybrid, fake‑book, etc.).
 
-> **Channels (all same-origin `localStorage`, one-shot):** `csm:handoff:v1` chart → Pro (`?import=handoff`, optional `parts[]`) · `ttp:decode:v1` raw file → Tab Translator Pro (`?import=decode`, optional `intent: "link"`) · `csm:lyrics:v1` lyrics → Pro Perform Lyrics (`?import=lyrics`). CSMPN may carry a `Tempo Map:` header.
+> **Channels (all same-origin `localStorage`, one-shot):** `csm:handoff:v1` chart → Pro (`?import=handoff`, optional `parts[]`) · `ttp:decode:v1` raw file → Tab Translator Pro (`?import=decode`, optional `intent: "link"`) · `csm:lyrics:v1` lyrics → Pro Perform Lyrics (`?import=lyrics`) · `csm:edit:v1` a score or tab → Chord Sheet Maker's Write (`?import=edit`). CSMPN may carry a `Tempo Map:` header.
 
 > The `source` field is informational only — the receiver keys off `formats` (priority `csmpn → chordpro → musicxml`), so **any** app that writes a valid v1 envelope and opens Pro with `?import=handoff` is interoperable. New senders just pick a unique `source` string.
 
@@ -245,5 +245,47 @@ The handoff is **bidirectional**. A finishing app can hand a *raw tab file* (not
 
 ---
 
+## Edit in Chord Sheet Maker — `csm:edit:v1` (→ the Write place, added 2026-12-12)
+
+Hands a **score or tab** to **`chord-sheet-maker`** to be edited by hand in its **Write** place (W3 part 3).
+
+- **Storage key:** `localStorage["csm:edit:v1"]`
+- **Trigger param:** Chord Sheet Maker is opened at `…/chord-sheet-maker/?import=edit`
+- **Envelope (JSON)** — exactly one of `b64` (a score FILE) or `alphatex` (a tab as TEXT):
+  ```json
+  {
+    "v": 1,
+    "source": "tab-translator-pro",
+    "createdAt": "<ISO-8601>",
+    "title": "Song Title",
+    "filename": "song.gp",
+    "b64": "<base64 of the raw file bytes>",
+    "alphatex": "\\title \"Song\" …",
+    "open": "write"
+  }
+  ```
+  - `b64` + `filename`: a file Chord Sheet Maker opens — Guitar Pro 3–8 / GPX, MusicXML / MXL, MIDI. The type is read
+    from the bytes (the name only breaks a tie). Power Tab and chord charts can't be edited as tab and are refused.
+  - `alphatex`: an [AlphaTex](https://alphatab.net/docs/alphatex/introduction) tab, for a chart that has no file (e.g. one
+    read from audio). If both are present the receiver uses `b64`.
+  - `title` (optional): names the score when the file or text has none.
+  - `open` (optional): `"write"` (default) opens the score straight in **Write**; `"chart"` shows it in **Chart**. Either
+    way it is also loaded into Chart, so Write's **Done** and every Share row work on it.
+- **Receiver (implemented, `chord-sheet-maker`):** reads and clears the key once, strips the query param, reads the
+  envelope with `src/shell/editHandoff.ts` (pure, tested), loads the score into Chart and seeds Write. Work already open
+  in Write is kept behind the arrival toast's **Undo**; the toast names the sender. Unreadable or refused envelopes show an
+  error, never a half-loaded score. (This is the one arrival that opens on Write rather than Chart — §4 of
+  `FAMILY-DESIGN.md` — because the user asked to edit.)
+- **Senders (implemented):**
+  - `tab-translator-pro` — **✎ Edit in Chord Sheet Maker** in the Chart panel's Share group: `alphatex` = the same
+    `scoreToAlphaTex` text the Tab view draws (the current part, transposed, with strings and techniques). `source: "tab-translator-pro"`.
+  - `chord-sheet-maker-pro` — **Edit a tab or score in Chord Sheet Maker ↗** in the import menu: picks a file and sends
+    it as `b64` + `filename` (same chunked base64 and ~3 MB guard as *Decode tab*). `source: "chord-sheet-maker-pro"`.
+- **Size:** WebKit counts ~2 bytes per character in localStorage (~5 MB shared by the whole origin). Senders refuse a
+  file over ~3 MB of base64 with a message, rather than writing a partial envelope.
+- Same versioning rule (`:v1` / `v:1`); new optional fields don't bump it.
+
+---
+
 ## Versioning
-The key is suffixed `:v1` and the envelope carries `v: 1`. Any breaking change to the schema bumps both (`csm:handoff:v2` / `ttp:decode:v2` / `csm:lyrics:v2`), so an old sender and new receiver never silently misinterpret a payload. **Additive, optional fields** that an old receiver can safely ignore (`parts[]`, the `Tempo Map:` header) do **not** bump the version.
+The key is suffixed `:v1` and the envelope carries `v: 1`. Any breaking change to the schema bumps both (`csm:handoff:v2` / `ttp:decode:v2` / `csm:lyrics:v2` / `csm:edit:v2`), so an old sender and new receiver never silently misinterpret a payload. **Additive, optional fields** that an old receiver can safely ignore (`parts[]`, the `Tempo Map:` header) do **not** bump the version.

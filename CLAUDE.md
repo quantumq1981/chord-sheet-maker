@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-12 (W3 part 2)
+Last updated: 2026-12-12 (W3 part 3)
 
 ---
 
@@ -19,12 +19,12 @@ The family is **recognize → write → finish** (was "normalize" until 2026-12-
 
 **Shared rails:**
 - **CSMPN** (Chord Sheet Maker Pro Notation) is the canonical interchange text; ChordPro / MusicXML / CSML ride alongside.
-- **Same-origin localStorage handoff** — forward `csm:handoff:v1` (→ Pro, `?import=handoff`, optional `parts[]`), reverse `ttp:decode:v1` (→ Tab Translator, `?import=decode`, optional `intent: "link"` = open the score ready to link a recording) and lyrics `csm:lyrics:v1` (→ Pro Perform Lyrics, `?import=lyrics`). CSMPN may carry a `Tempo Map:` header. Versioned; any same-origin sender interoperable. Canonical spec: `docs/HANDOFF-CONTRACT.md` (lives in this repo).
+- **Same-origin localStorage handoff** — forward `csm:handoff:v1` (→ Pro, `?import=handoff`, optional `parts[]`), reverse `ttp:decode:v1` (→ Tab Translator, `?import=decode`, optional `intent: "link"` = open the score ready to link a recording) lyrics `csm:lyrics:v1` (→ Pro Perform Lyrics, `?import=lyrics`) and edit `csm:edit:v1` (→ this repo's Write, `?import=edit`). CSMPN may carry a `Tempo Map:` header. Versioned; any same-origin sender interoperable. Canonical spec: `docs/HANDOFF-CONTRACT.md` (lives in this repo).
 - All three are **client-side, iOS-Safari-first, zero-server** static web apps on GitHub Pages.
 - **Shared design rules — `docs/FAMILY-DESIGN.md`** (the same file in all three repos; change all three together). One name per thing (Open · Chart · Listen/Write/Perform · Library, Share, Chart settings, chord sheet, toasts), two themes with one brand orange (Desk `#b8350f` / Stage `#ff6b35`), Share-sheet order, the cross-repo order of work and a checklist for every UI change. Family design canvas: https://claude.ai/artifact/V6cspD2hdxLg4nRr7UEy3Q (private). **Before any UI work in this repo, read it and check the change against the other two apps.**
 
 **This repo is the family's score & tab editor (the "write" stage).** Design canvas:
-https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in (part 1 ✅ MIDI file import, Web MIDI step entry; part 2 ✅ live take)
+https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in (part 1 ✅ MIDI file import, Web MIDI step entry; part 2 ✅ live take; part 3 ✅ `csm:edit:v1` Edit in Chord Sheet Maker from TTP and Pro)
 (`docs/FAMILY-DESIGN.md` §5). **Session handoff (state, gotchas, open items, how to verify):
 `docs/SESSION-HANDOFF-AND-INTEGRATION.md` → "Start here".**
 
@@ -208,8 +208,7 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   dot also set the step length; leaving Write disconnects. App success toasts now go after 8 s (errors stay).
 - Checked in Chromium at 390 / 820 / 1366 (fake Web MIDI: chord + notes → cursor on beat 4, out-of-range refused;
   Peg as MIDI → 8 parts, 1 drum part left out, tempo 117; no overflow, no console errors; no button without Web MIDI).
-- **Not yet (W3 part 3+):** `csm:edit:v1` "Edit in Chord Sheet Maker" (contract change in `HANDOFF-CONTRACT.md` first, then TTP + Pro),
-  a part picker / tuning choice on MIDI import, MIDI-keyboard rests (a pedal or a key).
+- **Not yet:** a part picker / tuning choice on MIDI import, MIDI-keyboard rests (a pedal or a key).
 
 ## ▶ Phase W3 part 2 — live take from a MIDI keyboard (2026-12-12)
 
@@ -238,6 +237,27 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   console errors. **Device check open:** a real keyboard + speakers (click latency vs `getOutputTimestamp`).
 - **Not yet:** playing the existing score along with the take (overdub), tempo changes inside a take, choosing the
   grid (16ths/8ths) or the count-in length, recording into a second voice.
+
+## ▶ Phase W3 part 3 — `csm:edit:v1` "Edit in Chord Sheet Maker" (2026-12-12)
+
+- **Contract first:** `docs/HANDOFF-CONTRACT.md` → "Edit in Chord Sheet Maker". Key `csm:edit:v1`, opened with
+  `?import=edit`; envelope `{v:1, source, createdAt, title?, open?: "write"|"chart"}` + exactly one of `b64`+`filename`
+  (a GP / MusicXML / MXL / MIDI file) or `alphatex` (a tab as text; `b64` wins when both are sent).
+- **Receiver `src/shell/editHandoff.ts`** (pure but for the MXL unzip; `editHandoff.test.ts`, 10 tests, 6 mutations caught):
+  `parseEditEnvelope` (never throws; a bad envelope is a sentence), `senderName`, `editSeed(env)` → `{score, note,
+  chartFile}` via the same readers as Open / Edit (`fromAlphaTab`, `midiToEditScore`, `alphaTexToScore`); Power Tab and
+  chord charts, and scores without a string track, are refused with a sentence. Chart gets the original bytes (or GP
+  bytes made from the AlphaTex), so Done and Share work.
+- **App:** one-shot effect (ref-guarded) reads + clears the key, strips `import` from the URL, loads Chart, seeds Write.
+  The toast says "From <sender>: …" with Undo (the Write work it replaced). **`placeAfterLoadRef`**: the
+  `[loadedFilename]` effect used to send every newly loaded file to Chart after the fact, overriding a switch to Write
+  made in the same tick — a caller now sets the ref before `loadFile` and the effect honours it once.
+- **Senders:** TTP Share panel **✎ Edit in Chord Sheet Maker** (`alphatex` = the Tab view's `scoreToAlphaTex`);
+  Pro import menu / Tools **Edit a tab or score in Chord Sheet Maker ↗** (the Decode tab picker with `decodeIntent =
+  'edit'`, `b64` + `filename`, ~3 MB guard).
+- Checked across apps on one origin (the real Pro page sending through its picker; a real TTP envelope for Blue Sky,
+  165 bars) at 390 and 1366: lands in Write, toast names the sender, key cleared, Done → Chart; a bad envelope shows an
+  error. FAMILY-DESIGN §5 W2b and W3 rows marked done in all three repos.
 
 ## ▶ Family chord grammar — third copy (2026-12-02)
 
