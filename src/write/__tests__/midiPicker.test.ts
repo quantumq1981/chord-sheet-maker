@@ -8,7 +8,7 @@ import {
   MAX_MIDI_PARTS,
   midiImportSummary,
   midiToEditScore,
-  partMisses,
+  partFits,
   planMidi,
   type MidiPartChoice,
 } from '../midiFile';
@@ -52,13 +52,43 @@ describe('planMidi', () => {
   });
 });
 
-describe('partMisses', () => {
+describe('partFits', () => {
   test('counts the notes a tuning and capo cannot reach', () => {
-    const part = { pitches: [[38, 2], [40, 1], [41, 3], [60, 1]] as [number, number][] };
-    expect(partMisses(part, STANDARD)).toBe(2);
-    expect(partMisses(part, DROP_D)).toBe(0);
-    expect(partMisses(part, STANDARD, 2)).toBe(6); // E2 and F2 are below a capo on fret 2
-    expect(partMisses({ pitches: [[100, 4]] }, STANDARD)).toBe(4); // above fret 24 on the top string
+    const bytes = smf([[...note(0, 480, 38), ...note(480, 480, 38), ...note(960, 480, 40), ...note(1440, 480, 41), ...note(1920, 480, 60)]]);
+    const plan = planMidi(bytes);
+    expect(partFits(plan, [{ part: 0, tuning: STANDARD }])).toEqual([{ outOfRange: 2, crowded: 0 }]);
+    expect(partFits(plan, [{ part: 0, tuning: DROP_D }])).toEqual([{ outOfRange: 0, crowded: 0 }]);
+    expect(partFits(plan, [{ part: 0, tuning: STANDARD, capo: 2 }])).toEqual([{ outOfRange: 4, crowded: 0 }]); // E2 and F2 sit below a capo on fret 2
+  });
+  test('a chord with more notes than the strings or the hand can hold: the notes the import drops are counted', () => {
+    // C3 E3 G3 B3 D4 F4 A4 together: six strings, and a hand span of four frets.
+    const chord = [48, 52, 55, 59, 62, 65, 69].flatMap((m) => note(0, 1920, m));
+    const bytes = smf([chord]);
+    const plan = planMidi(bytes);
+    const [fit] = partFits(plan, [{ part: 0, tuning: STANDARD }]);
+    const r = midiToEditScore(bytes, { parts: [{ part: 0, tuning: STANDARD }] });
+    expect(fit.outOfRange).toBe(0);
+    expect(fit.crowded).toBeGreaterThan(0);
+    expect(fit).toEqual({ outOfRange: r.report.outOfRange, crowded: r.report.crowded });
+    expect(sounding(r.score)).toHaveLength(7 - fit.crowded);
+    expect(midiImportSummary(r.report)).toMatch(new RegExp(`${fit.crowded} notes? that couldn't be fingered`));
+  });
+  test('agrees with the import for every choice of parts and tunings', () => {
+    const chordy: Ev[] = [name('Keys'), ...[48, 52, 55, 59, 62, 65, 69].flatMap((m) => note(0, 960, m)), ...note(960, 480, 30), ...note(1440, 160, 64), ...note(1600, 160, 66), ...note(1760, 160, 67)];
+    const bytes = smf([[name('Song'), meter(0, 4, 4)], ...[[...note(0, 480, 38), ...note(500, 470, 52)], chordy]]);
+    const plan = planMidi(bytes);
+    const tunings = [STANDARD, DROP_D, BASS4];
+    const sets: MidiPartChoice[][] = [];
+    for (const a of tunings) for (const b of tunings) {
+      sets.push([{ part: 0, tuning: a }], [{ part: 1, tuning: b, capo: 1 }], [{ part: 0, tuning: a }, { part: 1, tuning: b }], [{ part: 1, tuning: b }, { part: 0, tuning: a, capo: 3 }]);
+    }
+    for (const choices of sets) {
+      const fits = partFits(plan, choices);
+      const r = midiToEditScore(bytes, { parts: choices });
+      expect(fits.reduce((s, f) => s + f.outOfRange, 0)).toBe(r.report.outOfRange);
+      expect(fits.reduce((s, f) => s + f.crowded, 0)).toBe(r.report.crowded);
+    }
+    expect(partFits(plan, defaultChoices(plan)).length).toBe(2);
   });
 });
 
@@ -77,13 +107,13 @@ describe('midiToEditScore with chosen parts', () => {
     expect(sounding(r.score, 0)).toEqual([28, 33, 31]);
     expect(sounding(r.score, 1)).toEqual([38, 52, 55, 59]);
   });
-  test('the chosen tuning decides what is left out, and the import agrees with partMisses', () => {
+  test('the chosen tuning decides what is left out, and the import agrees with partFits', () => {
     const bytes = band();
     const plan = planMidi(bytes);
     for (const tuning of [STANDARD, DROP_D]) {
       const r = midiToEditScore(bytes, { parts: [{ part: 0, tuning }] });
       expect(r.score.tracks[0].tuning).toEqual(tuning);
-      expect(r.report.outOfRange).toBe(partMisses(plan.parts[0], tuning));
+      expect(r.report.outOfRange).toBe(partFits(plan, [{ part: 0, tuning }])[0].outOfRange);
     }
     expect(midiToEditScore(bytes, { parts: [{ part: 0, tuning: STANDARD }] }).report.outOfRange).toBe(1);
     expect(sounding(midiToEditScore(bytes, { parts: [{ part: 0, tuning: STANDARD }] }).score)).toEqual([52, 55, 59]);

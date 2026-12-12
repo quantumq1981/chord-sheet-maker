@@ -32,4 +32,10 @@ describe('Write view helpers', () => {
     expect(loadSaved(throwing)).toBeNull();
     expect(() => save(throwing, data)).not.toThrow();
   });
+  test('saved work may carry its Library song id (a string)', () => {
+    const data = { v: 1 as const, score: blankScore('bass'), cursor: { track: 0, bar: 0, beat: 0, string: 0 } };
+    expect(isSavedWrite({ ...data, id: 's-1' })).toBe(true);
+    expect(isSavedWrite({ ...data, id: 7 })).toBe(false);
+    expect(isSavedWrite({ ...data, id: '' })).toBe(false);
+  });
 });

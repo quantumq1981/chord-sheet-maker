@@ -13,7 +13,7 @@
 //     (counted). Drums (channel 10) have no strings and are left out (counted).
 // Every loss is counted in the report and named in the toast, never silent.
 
-import { fingerSequence, playable } from './fingering';
+import { fingerSequence, playable, type ChordFit } from './fingering';
 import {
   barCapacity,
   barTicks,
@@ -263,7 +263,7 @@ export function planMidi(bytes: Uint8Array, opts: { title?: string } = {}): Midi
   const { parts, drumParts } = midiParts(smf);
   if (!parts.length) throw new Error(noPartsMessage(drumParts));
   const conductor = smf.format === 1 ? smf.tracks[0]?.name : '';
-  return {
+  const plan: MidiPlan = {
     title: opts.title || conductor || 'Untitled',
     drumParts,
     parts: parts.map((p, index) => {
@@ -282,13 +282,37 @@ export function planMidi(bytes: Uint8Array, opts: { title?: string } = {}): Midi
       };
     }),
   };
+  planSources.set(plan, { smf, parts });
+  return plan;
 }
 
-/** Notes of the part no string of `tuning` (with `capo`) can play: they would be left out. */
-export function partMisses(part: Pick<MidiPartInfo, 'pitches'>, tuning: number[], capo = 0): number {
-  let n = 0;
-  for (const [midi, count] of part.pitches) if (!playable(midi, tuning, capo)) n += count;
-  return n;
+/** The parsed file behind a plan (kept out of the plan so it stays plain data). */
+const planSources = new WeakMap<MidiPlan, { smf: Smf; parts: MidiPart[] }>();
+
+/** What the import leaves out of one chosen part (MidiImportReport's two counts, for that part alone). */
+export interface PartFit {
+  /** Notes no string of the tuning (with the capo) can play. */
+  outOfRange: number;
+  /** Notes that are in range but don't fit in the chord's shape: more notes than strings, or past the hand's reach. */
+  crowded: number;
+}
+
+/**
+ * What the import would leave out of each chosen part, in `choices` order. Runs the
+ * import's own code (the grid of the chosen parts, one voice, the fingering), so the
+ * counts are the import's. Throws on choices the import refuses.
+ */
+export function partFits(plan: MidiPlan, choices: MidiPartChoice[]): PartFit[] {
+  const src = planSources.get(plan);
+  if (!src) throw new Error('This MIDI plan did not come from planMidi.');
+  const bad = checkChoices(choices, src.parts.length);
+  if (bad) throw new Error(bad);
+  const { grids, notes } = importLayout(src.smf, choices.map((c) => src.parts[c.part]));
+  return choices.map((c, i) => {
+    const fit: BarsReport = { outOfRange: 0, crowded: 0, cut: 0, moved: 0, notes: 0 };
+    segmentAndFinger(notes[i], grids, c.tuning, c.capo ?? 0, fit);
+    return { outOfRange: fit.outOfRange, crowded: fit.crowded };
+  });
 }
 
 /** What the import does when nobody chooses: the first MAX_MIDI_PARTS parts, each in its own tuning, no capo. */
@@ -471,6 +495,8 @@ export interface MidiImportReport {
   partsOver: number;
   /** Notes no string of the chosen tuning could play. */
   outOfRange: number;
+  /** Notes in range that didn't fit in their chord's shape (more notes than strings, or past the hand's reach). */
+  crowded: number;
   /** Notes cut short because the next chord started while they sounded (one voice per part). */
   cut: number;
   /** Notes whose start moved more than a 32nd to reach the grid. */
@@ -491,6 +517,33 @@ export const MAX_MIDI_PARTS = 16;
 const toModel = (tick: number, ppq: number) => Math.round((tick * TICKS_PER_QUARTER) / ppq);
 
 /**
+ * The bars of the chosen parts and their notes in model ticks: bars from the meter
+ * changes (a change starts a new bar) up to the end of the chosen parts, each beat's
+ * grid from their onsets. The picker's counts and the import share it.
+ */
+function importLayout(smf: Smf, parts: MidiPart[]): { grids: BarGrid[]; notes: { start: number; end: number; midi: number }[][] } {
+  const ppq = smf.ppq;
+  const lastEnd = Math.max(1, ...parts.flatMap((pt) => pt.notes.map((n) => toModel(n.end, ppq))));
+  const meters = smf.meters.map((m) => ({ tick: toModel(m.tick, ppq), ts: { num: m.num, den: m.den } }));
+  const barStarts: { tick: number; ts: TimeSig }[] = [];
+  let t = 0;
+  let ts: TimeSig = { num: 4, den: 4 };
+  let mi = 0;
+  while (t < lastEnd && barStarts.length < MAX_MIDI_BARS) {
+    while (mi < meters.length && meters[mi].tick <= t) ts = meters[mi++].ts;
+    barStarts.push({ tick: t, ts });
+    // A meter change inside a bar takes effect at the next bar line.
+    t += barCapacity(ts);
+  }
+  if (!barStarts.length) barStarts.push({ tick: 0, ts });
+  const onsets = parts.flatMap((pt) => pt.notes.map((n) => toModel(n.tick, ppq)));
+  return {
+    grids: buildGrids(barStarts, onsets),
+    notes: parts.map((pt) => pt.notes.map((n) => ({ start: toModel(n.tick, ppq), end: toModel(n.end, ppq), midi: n.midi }))),
+  };
+}
+
+/**
  * A MIDI file as a Write score: one tab track per pitched part (up to MAX_MIDI_PARTS),
  * bars from the file's meter, its key and tempo, markers as sections.
  */
@@ -506,32 +559,14 @@ export function midiToEditScore(
   if (bad) throw new Error(bad);
   const parts = choices.map((c) => allParts[c.part]);
   const partsOver = opts.parts ? 0 : allParts.length - parts.length;
+  const { grids, notes } = importLayout(smf, parts);
   const ppq = smf.ppq;
-  const lastEnd = Math.max(1, ...parts.flatMap((pt) => pt.notes.map((n) => toModel(n.end, ppq))));
-
-  // Bars from the meter changes (a change starts a new bar).
-  const meters = smf.meters.map((m) => ({ tick: toModel(m.tick, ppq), ts: { num: m.num, den: m.den } }));
-  const barStarts: { tick: number; ts: TimeSig }[] = [];
-  let t = 0;
-  let ts: TimeSig = { num: 4, den: 4 };
-  let mi = 0;
-  while (t < lastEnd && barStarts.length < MAX_MIDI_BARS) {
-    while (mi < meters.length && meters[mi].tick <= t) ts = meters[mi++].ts;
-    barStarts.push({ tick: t, ts });
-    // A meter change inside a bar takes effect at the next bar line.
-    t += barCapacity(ts);
-  }
-  if (!barStarts.length) barStarts.push({ tick: 0, ts });
-
-  const onsets = parts.flatMap((pt) => pt.notes.map((n) => toModel(n.tick, ppq)));
-  const grids = buildGrids(barStarts, onsets);
-  const report: MidiImportReport = { parts: parts.length, drumParts, partsOver, outOfRange: 0, cut: 0, moved: 0, tempoMidBar: 0, notes: 0 };
+  const report: MidiImportReport = { parts: parts.length, drumParts, partsOver, outOfRange: 0, crowded: 0, cut: 0, moved: 0, tempoMidBar: 0, notes: 0 };
 
   const tracks: EditTrack[] = parts.map((part, i) => {
     const { tuning } = choices[i];
     const capo = choices[i].capo ?? 0;
-    const notes = part.notes.map((n) => ({ start: toModel(n.tick, ppq), end: toModel(n.end, ppq), midi: n.midi }));
-    const bars = notesToBars(notes, grids, tuning, capo, report);
+    const bars = notesToBars(notes[i], grids, tuning, capo, report);
     const name = part.name && !/^Track \d+$/.test(part.name) ? part.name : instrumentFor(tuning);
     return { name, tuning: [...tuning], capo, bars };
   });
@@ -589,7 +624,7 @@ export function midiToEditScore(
 }
 
 /** What turning notes into bars counted (part of MidiImportReport). */
-export type BarsReport = Pick<MidiImportReport, 'outOfRange' | 'cut' | 'moved' | 'notes'>;
+export type BarsReport = Pick<MidiImportReport, 'outOfRange' | 'crowded' | 'cut' | 'moved' | 'notes'>;
 
 /**
  * Notes (model ticks from the first grid's start) → one voice of tab bars on `grids`:
@@ -604,6 +639,21 @@ export function notesToBars(
   capo: number,
   report: BarsReport,
 ): EditBar[] {
+  const { segs, fits } = segmentAndFinger(notes, grids, tuning, capo, report);
+  return spellBars(segs, fits, grids);
+}
+
+/**
+ * Snap the notes to the grid, group them into one voice of chords and rests, and
+ * finger the whole part (Viterbi). Counts what is moved, cut and left out.
+ */
+function segmentAndFinger(
+  notes: { start: number; end: number; midi: number }[],
+  grids: BarGrid[],
+  tuning: number[],
+  capo: number,
+  report: BarsReport,
+): { segs: Segment[]; fits: ChordFit[] } {
   const points = grids.flatMap(gridPoints);
   const songStart = grids[0].start;
   const songEnd = grids[grids.length - 1].start + grids[grids.length - 1].capacity;
@@ -636,10 +686,16 @@ export function notesToBars(
   // Strings and frets for the whole part at once.
   const fits = fingerSequence(segs.map((x) => x.midis), tuning, capo);
   fits.forEach((f, i) => {
-    report.outOfRange += f.left.length;
+    const unplayable = f.left.filter((m) => !playable(m, tuning, capo)).length;
+    report.outOfRange += unplayable;
+    report.crowded += f.left.length - unplayable;
     if (f.notes.length === 0 && segs[i].midis.length) segs[i] = { ...segs[i], midis: [] };
   });
+  return { segs, fits };
+}
 
+/** Segments as bars: each split at bar lines, spelled into beats; a continued note is tied; every bar filled exactly. */
+function spellBars(segs: Segment[], fits: ChordFit[], grids: BarGrid[]): EditBar[] {
   // Bars: each segment split at bar lines, spelled into beats; a continued note is tied.
   const bars: EditBar[] = grids.map((g) => ({ timeSig: { ...g.ts }, beats: [] }));
   segs.forEach((seg, si) => {
@@ -672,6 +728,7 @@ export function midiImportSummary(r: MidiImportReport): string {
   if (r.drumParts) left.push(`${r.drumParts} drum part${r.drumParts === 1 ? '' : 's'} (no strings)`);
   if (r.partsOver) left.push(`${r.partsOver} more part${r.partsOver === 1 ? '' : 's'} (${MAX_MIDI_PARTS} are read at most)`);
   if (r.outOfRange) left.push(`${r.outOfRange} note${r.outOfRange === 1 ? '' : 's'} out of the instrument's range`);
+  if (r.crowded) left.push(`${r.crowded} note${r.crowded === 1 ? '' : 's'} that couldn't be fingered with the rest of the chord`);
   if (r.cut) left.push(`${r.cut} held note${r.cut === 1 ? '' : 's'} cut where the next chord starts`);
   if (r.tempoMidBar) left.push(`${r.tempoMidBar} tempo change${r.tempoMidBar === 1 ? '' : 's'} inside a bar`);
   let s = parts[0];

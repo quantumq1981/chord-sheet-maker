@@ -4,7 +4,9 @@
 // has to be chosen BEFORE the notes are fingered: changing it later in Write keeps the
 // frets, so the notes would sound different. This sheet shows each pitched part with its
 // range, the tuning the import would pick by itself, and how many notes each choice
-// leaves out (partMisses, the same count the import reports). Pure logic: midiFile.ts.
+// leaves out (partFits runs the import's own grid and fingering on the chosen parts, so
+// the counts are the import's: notes out of range AND chord notes the strings or the
+// hand can't hold). Pure logic: midiFile.ts.
 
 import { useEffect, useMemo, useState } from 'react';
 import Sheet from '../shell/Sheet';
@@ -12,8 +14,9 @@ import {
   gmFamily,
   MAX_MIDI_CAPO,
   MAX_MIDI_PARTS,
-  partMisses,
+  partFits,
   type MidiPartChoice,
+  type PartFit,
   type MidiPlan,
 } from './midiFile';
 import { midiName } from './model';
@@ -41,6 +44,14 @@ function presetIndex(tuning: number[]): number {
   return i >= 0 ? i : 0;
 }
 
+/** "3 notes out of range, 2 that don't fit in their chord". */
+function fitText(f: PartFit): string {
+  const out: string[] = [];
+  if (f.outOfRange) out.push(`${plural(f.outOfRange, 'note')} out of range`);
+  if (f.crowded) out.push(`${plural(f.crowded, 'chord note')} the strings or the hand can't hold`);
+  return out.join(', ');
+}
+
 function initialRows(plan: MidiPlan): Row[] {
   return plan.parts.map((p, i) => ({ on: i < MAX_MIDI_PARTS, tuning: presetIndex(p.tuning), capo: 0 }));
 }
@@ -51,16 +62,21 @@ export default function MidiImportSheet({ plan, onCancel, onOpen }: Props) {
 
   const chosen = rows.filter((r) => r.on).length;
   const tooMany = chosen > MAX_MIDI_PARTS;
-  const misses = useMemo(
-    () => (plan ? plan.parts.map((p, i) => (rows[i] ? partMisses(p, TUNINGS[rows[i].tuning].tuning, rows[i].capo) : 0)) : []),
+  const choices = useMemo<MidiPartChoice[]>(
+    () => (plan ? rows.flatMap((r, i) => (r.on && plan.parts[i] ? [{ part: plan.parts[i].index, tuning: [...TUNINGS[r.tuning].tuning], capo: r.capo }] : [])) : []),
     [plan, rows],
   );
+  // What the import would leave out of each chosen part, by part index (the grid depends on which parts are chosen).
+  const fits = useMemo(() => {
+    const byPart = new Map<number, PartFit>();
+    if (!plan || !choices.length || choices.length > MAX_MIDI_PARTS) return byPart;
+    partFits(plan, choices).forEach((f, i) => byPart.set(choices[i].part, f));
+    return byPart;
+  }, [plan, choices]);
   if (!plan) return null;
 
   const set = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  const open = () => {
-    onOpen(rows.flatMap((r, i) => (r.on ? [{ part: plan.parts[i].index, tuning: [...TUNINGS[r.tuning].tuning], capo: r.capo }] : [])));
-  };
+  const open = () => onOpen(choices);
 
   return (
     <Sheet open={Boolean(plan)} title="Open MIDI as tab" placement="side" onClose={onCancel}>
@@ -82,7 +98,8 @@ export default function MidiImportSheet({ plan, onCancel, onOpen }: Props) {
           const row = rows[i];
           if (!row) return null;
           const id = `midi-part-${p.index}`;
-          const miss = misses[i];
+          const fit = fits.get(p.index);
+          const miss = fit ? fit.outOfRange + fit.crowded : 0;
           return (
             <li key={p.index} className={`midi-pick__part${row.on ? '' : ' midi-pick__part--off'}`}>
               <label className="midi-pick__name" htmlFor={id}>
@@ -108,9 +125,9 @@ export default function MidiImportSheet({ plan, onCancel, onOpen }: Props) {
                   ))}
                 </select>
               </label>
-              {row.on && (
+              {row.on && fit && (
                 <p className={`midi-pick__fit${miss ? ' midi-pick__fit--warn' : ''}`} data-misses={miss}>
-                  {miss ? `${plural(miss, 'note')} out of range: left out` : 'Every note fits'}
+                  {miss ? `Left out: ${fitText(fit)}` : 'Every note fits'}
                 </p>
               )}
             </li>

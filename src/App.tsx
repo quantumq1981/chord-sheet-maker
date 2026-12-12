@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { jsPDF } from 'jspdf';
 import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import {
@@ -92,7 +92,11 @@ import { editToGpBytes } from './write/toAlphaTex';
 import { midiImportSummary, midiToEditScore, planMidi, type MidiPartChoice, type MidiPlan } from './write/midiFile';
 import MidiImportSheet from './write/MidiImportSheet';
 import { EDIT_HANDOFF_KEY, EDIT_HANDOFF_PARAM, editSeed, parseEditEnvelope, senderName } from './shell/editHandoff';
-import type { EditScore } from './write/model';
+import type { Cursor, EditScore } from './write/model';
+import LibraryPlace from './library/LibraryPlace';
+import { createLibraryStore, idbBackend, migrateWriteSlot, syncWriteSlot } from './library/store';
+import { setlistSongs } from './library/model';
+import { loadSaved } from './write/view';
 import { buildShareGroups, type ShareRowId } from './shell/shareModel';
 import { settingsGroupsFor } from './shell/settingsModel';
 import {
@@ -311,6 +315,9 @@ function buildChordProOptionsFromUI(uiState: ChordProUiState) {
     jazzSymbols: uiState.jazzSymbols,
   };
 }
+
+/** The file name a Library song gets when shown in Chart. */
+const chartFileName = (score: EditScore) => `${(score.title || 'Untitled').replace(/[^\w\- ]+/g, '').trim() || 'Untitled'}.gp`;
 
 function deriveProFilename(loadedFilename: string): string {
   const trimmed = loadedFilename.trim();
@@ -674,6 +681,31 @@ export default function App() {
   // ── Shell: places, Share sheet, Chart settings, playback ──
   const [placeChoice, setPlaceChoice] = useState<PlaceId>('chart');
   const [writeSeed, setWriteSeed] = useState<WriteSeed | null>(null);
+  // ─── Library (W4): every piece of Write work is a song; setlists play through in Chart ───
+  const library = useMemo(() => createLibraryStore(idbBackend()), []);
+  const [openSongId, setOpenSongId] = useState<string | null>(() => {
+    try { return loadSaved(localStorage)?.id ?? null; } catch { return null; }
+  });
+  useEffect(() => {
+    let storage: Storage | undefined;
+    try { storage = localStorage; } catch { storage = undefined; }
+    void migrateWriteSlot(library, storage).then((id) => { if (id) setOpenSongId(id); });
+    void library.ready();
+  }, [library]);
+  const libraryState = useSyncExternalStore(library.subscribe, library.snapshot);
+  // The song open in Write renamed or restored in the Library: Write's reload copy takes it, so
+  // opening Write doesn't save the old copy back over it.
+  useEffect(() => {
+    try { syncWriteSlot(localStorage, libraryState.songs); } catch { /* no storage: nothing to sync */ }
+  }, [libraryState.songs]);
+  const onWriteWork = useCallback((id: string, score: EditScore | null, cursor?: Cursor) => {
+    if (!score || !cursor) { setOpenSongId(null); return; }
+    setOpenSongId(id);
+    void library.saveWork(id, score, cursor);
+  }, [library]);
+  const [playSet, setPlaySet] = useState<{ setlistId: string; index: number } | null>(null);
+  // The file name Play set loaded last: any other file opened ends the set.
+  const setFileRef = useRef<string | null>(null);
   // Open MIDI as tab: the file waits here while its parts and tunings are chosen.
   const [midiPick, setMidiPick] = useState<{ plan: MidiPlan; bytes: Uint8Array; stem: string } | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
@@ -2051,6 +2083,7 @@ else{window.addEventListener('load',go,{once:true});}
   useEffect(() => {
     setPlaceChoice(placeAfterLoadRef.current ?? 'chart');
     placeAfterLoadRef.current = null;
+    if (loadedFilename !== setFileRef.current) setPlaySet(null);
     setShareOpen(false);
     setSettingsOpen(false);
   }, [loadedFilename]);
@@ -2143,6 +2176,47 @@ else{window.addEventListener('load',go,{once:true});}
       showExportError(e instanceof Error ? e.message : String(e));
     }
   }, [loadFile, showExportError]);
+
+  /** A score shown in Chart: Guitar Pro bytes made from the editor's model, loaded like any .gp. */
+  const showInChart = useCallback(async (score: EditScore) => {
+    const bytes = editToGpBytes(score);
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    await loadFile(new File([copy.buffer], chartFileName(score), { type: 'application/octet-stream' }));
+    setPlaceChoice('chart');
+  }, [loadFile]);
+  const openSongInWrite = useCallback((songId: string) => {
+    const song = library.snapshot().songs.find((x) => x.id === songId);
+    if (!song) return;
+    setWriteSeed({ score: song.score, cursor: song.cursor, songId, note: `Opened ${song.score.title.trim() || 'Untitled'}.`, nonce: Date.now() });
+    setPlaceChoice('write');
+  }, [library]);
+  const openSongInChart = useCallback(async (songId: string) => {
+    const song = library.snapshot().songs.find((x) => x.id === songId);
+    if (!song) return;
+    try { await showInChart(song.score); } catch (e) { showExportError(e instanceof Error ? e.message : String(e)); }
+  }, [library, showInChart, showExportError]);
+  /** Play set: song `index` of the setlist in Chart (songs deleted since are skipped). */
+  const playSetAt = useCallback(async (setlistId: string, index: number) => {
+    const snap = library.snapshot();
+    const list = snap.setlists.find((l) => l.id === setlistId);
+    const songs = list ? setlistSongs(list, snap.songs) : [];
+    if (!songs.length) { setPlaySet(null); return; }
+    const i = Math.max(0, Math.min(index, songs.length - 1));
+    setFileRef.current = chartFileName(songs[i].score);
+    try {
+      await showInChart(songs[i].score);
+      setPlaySet({ setlistId, index: i });
+    } catch (e) {
+      showExportError(e instanceof Error ? e.message : String(e));
+    }
+  }, [library, showInChart, showExportError]);
+  const setInfo = useMemo(() => {
+    if (!playSet) return null;
+    const list = libraryState.setlists.find((l) => l.id === playSet.setlistId);
+    if (!list) return null;
+    return { name: list.name, count: setlistSongs(list, libraryState.songs).length };
+  }, [playSet, libraryState]);
 
   // Open MIDI as tab: the chosen parts → tab → Guitar Pro bytes → loaded like any .gp.
   const openMidi = useCallback(async (choices: MidiPartChoice[]) => {
@@ -2438,6 +2512,16 @@ else{window.addEventListener('load',go,{once:true});}
 
         {/* ── Chart (kept mounted on Open so the score isn't redrawn) ── */}
         <div className="chart-place" hidden={place !== 'chart'}>
+          {playSet && setInfo && (
+            <nav className="set-bar" aria-label={`Setlist ${setInfo.name}`}>
+              <span className="set-bar__name">{setInfo.name} · {playSet.index + 1} of {setInfo.count}</span>
+              <button type="button" className="btn-quiet" disabled={playSet.index === 0}
+                onClick={() => void playSetAt(playSet.setlistId, playSet.index - 1)}>◀ Previous</button>
+              <button type="button" className="btn-quiet" disabled={playSet.index >= setInfo.count - 1}
+                onClick={() => void playSetAt(playSet.setlistId, playSet.index + 1)}>Next ▶</button>
+              <button type="button" className="icon-btn" aria-label="End the set" onClick={() => setPlaySet(null)}><Icon name="close" size={16} /></button>
+            </nav>
+          )}
           <header className="top-bar" role="toolbar" aria-label="Chart">
             <div className="top-bar__start">
               <div className="chart-heading">
@@ -2655,6 +2739,18 @@ else{window.addEventListener('load',go,{once:true});}
             onEditChart={editChart}
             onDone={(score) => void writeDone(score)}
             onSeedUsed={() => setWriteSeed(null)}
+            onWork={onWriteWork}
+          />
+        )}
+
+        {/* ── Library (W4) ── */}
+        {place === 'library' && (
+          <LibraryPlace
+            store={library}
+            openSongId={openSongId}
+            onOpenWrite={openSongInWrite}
+            onOpenChart={(id) => { setPlaySet(null); void openSongInChart(id); }}
+            onPlaySet={(id) => void playSetAt(id, 0)}
           />
         )}
 

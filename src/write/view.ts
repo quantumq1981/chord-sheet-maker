@@ -116,6 +116,8 @@ export interface SavedWrite {
   v: 1;
   score: EditScore;
   cursor: Cursor;
+  /** The Library song this work is (W4); absent in work saved before the Library. */
+  id?: string;
 }
 
 export function isSavedWrite(x: unknown): x is SavedWrite {
@@ -123,7 +125,8 @@ export function isSavedWrite(x: unknown): x is SavedWrite {
   return Boolean(
     o && o.v === 1 && o.score && Array.isArray(o.score.tracks) && o.score.tracks.length > 0 &&
       o.score.tracks.every((t) => Array.isArray(t.tuning) && Array.isArray(t.bars) && t.bars.length > 0) &&
-      o.cursor && typeof o.cursor.bar === 'number',
+      o.cursor && typeof o.cursor.bar === 'number' &&
+      (o.id === undefined || (typeof o.id === 'string' && o.id.length > 0)),
   );
 }
 

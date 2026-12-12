@@ -82,7 +82,7 @@ export const barMs = (ts: TimeSig, bpm: number) => (barCapacity(ts) / TICKS_PER_
  */
 export function recordTake(score: EditScore, cursor: Cursor, events: TakeEvent[], opts: { startMs: number; stopMs: number; bpm?: number }): TakeResult {
   const c = clampCursor(score, { ...cursor, beat: 0 });
-  const empty: TakeReport = { bars: 0, early: 0, notes: 0, moved: 0, cut: 0, outOfRange: 0 };
+  const empty: TakeReport = { bars: 0, early: 0, notes: 0, moved: 0, cut: 0, outOfRange: 0, crowded: 0 };
   const track = score.tracks[c.track];
   if (!track) return { score, cursor: c, report: empty, error: 'There is no track to record into.' };
   const bpm = opts.bpm ?? tempoAt(score, c.track, c.bar);
@@ -145,6 +145,7 @@ export function takeSummary(r: TakeReport): string {
   const left: string[] = [];
   if (r.early) left.push(`${r.early} played in the count-in`);
   if (r.outOfRange) left.push(`${r.outOfRange} out of the track's range`);
+  if (r.crowded) left.push(`${r.crowded} that couldn't be fingered with the rest of the chord`);
   if (r.cut) left.push(`${r.cut} held note${r.cut === 1 ? '' : 's'} cut where the next chord starts`);
   if (left.length) s += `. Left out: ${left.join(', ')}`;
   if (r.moved) s += `. ${r.moved} moved to the nearest 16th or triplet`;
