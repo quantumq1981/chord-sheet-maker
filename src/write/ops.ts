@@ -275,6 +275,31 @@ export function setGrace(score: EditScore, cursor: Cursor, fret: number): OpResu
   return ok(next, c);
 }
 
+/**
+ * Remove the grace note on the cursor's string (a grace beat left with no notes goes,
+ * and so does an empty list). No grace there: the same score. A file's run of 2+
+ * graces is refused like setGrace: Remove takes them all.
+ */
+export function clearGrace(score: EditScore, cursor: Cursor): OpResult {
+  const c = clampCursor(score, cursor);
+  const beat = beatAt(score, c);
+  const graces = beat?.graces ?? [];
+  if (!graces.some((g) => g.notes.some((n) => n.string === c.string))) return ok(score, c);
+  if (graces.length > 1) {
+    return fail(score, cursor, `This beat has ${graces.length} grace notes in a row: remove them first.`);
+  }
+  const notes = graces[0].notes.filter((n) => n.string !== c.string);
+  const next = withBar(score, c.track, c.bar, (bar) => ({
+    ...bar,
+    beats: bar.beats.map((b, i) => {
+      if (i !== c.beat) return b;
+      const { graces: _g, ...rest } = b;
+      return notes.length ? { ...rest, graces: [{ ...graces[0], notes }] } : rest;
+    }),
+  }));
+  return ok(next, c);
+}
+
 /** Remove every grace note leading into the cursor's beat. */
 export function clearGraces(score: EditScore, cursor: Cursor): OpResult {
   const c = clampCursor(score, cursor);

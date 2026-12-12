@@ -9,12 +9,12 @@ import {
   type BendPoint, type Cursor, type EditBeat, type EditNote, type EditScore,
 } from '../model';
 import {
-  clearGraces, clearNote, deleteBeat, insertBeat, makeRest, setBend, setDuration, setFret, setGrace, setSlide, setSlideIn,
+  clearGrace, clearGraces, clearNote, deleteBeat, insertBeat, makeRest, setBend, setDuration, setFret, setGrace, setSlide, setSlideIn,
   toggleDead, toggleTechnique,
 } from '../ops';
 import { blankScore } from '../templates';
 import { alphaTexToScore, editToGpBytes, gpForm, toAlphaTex } from '../toAlphaTex';
-import { alphaTabBeatIndex, beatAtTick, graceDetail, modelBeatIndex, noteDetail } from '../view';
+import { alphaTabBeatIndex, beatAtTick, drawnGraceRuns, graceDetail, modelBeatIndex, noteDetail } from '../view';
 
 const C0: Cursor = { track: 0, bar: 0, beat: 0, string: 3 };
 const at = (beat: number, string = 3): Cursor => ({ ...C0, beat, string });
@@ -126,16 +126,25 @@ describe('reading and writing', () => {
     expect(graceRest.score.tracks[0].bars[0].beats[0].graces?.[0].rest).toBe(true);
     expect(viaTex(graceRest.score)).toEqual(graceRest.score);
     const beforeRest = tex('2.3.8{gr} r.4 3.3.2. |');
-    expect(beforeRest.dropped.techniques).toBe(1);
+    expect(beforeRest.dropped.graces).toBe(1);
     expect(beforeRest.score.tracks[0].bars[0].beats[0].graces).toBeUndefined();
     // A grace at a bar's very end leads into nothing in its bar.
     const trailing = tex('3.3.4 3.3.4 3.3.4 3.3.4 2.3.8{gr} | 3.3.1 |');
-    expect(trailing.dropped.techniques).toBe(1);
+    expect(trailing.dropped.graces).toBe(1);
     expect(trailing.score.tracks[0].bars.flatMap((b) => b.beats).some((b) => b.graces)).toBe(false);
     // A bend-grace becomes a real beat in GP7 (too long for the bar): left out.
     const bendGrace = tex('2.3.32{gr b} 3.3.4 3.3.2. |');
-    expect(bendGrace.dropped.techniques).toBe(1);
+    expect(bendGrace.dropped.graces).toBe(1);
     expect(bendGrace.score.tracks[0].bars[0].beats[0].graces).toBeUndefined();
+  });
+  test('a bend with no curve to hold is counted, not lost silently', () => {
+    const sc = alphaTexToScore('\\track "x" \\staff {tabs} 3.3{be bend (0 0 60 4)}.4 3.3.2. |');
+    const note = sc.tracks[0].staves[0].bars[0].voices[0].beats[0].notes[0];
+    note.bendPoints = note.bendPoints!.slice(0, 1);
+    expect(note.hasBend).toBe(true);
+    const r = fromAlphaTab(sc);
+    expect(r.dropped.techniques).toBe(1);
+    expect(r.score.tracks[0].bars[0].beats[0].notes[0].bend).toBeUndefined();
   });
   test('whammy and fades are counted (they used to vanish without a word)', () => {
     expect(tex('3.3.4{tb (0 -4 0)} 3.3.4 3.3.2 |').dropped.techniques).toBe(1);
@@ -206,6 +215,23 @@ describe('ops', () => {
     expect(firstBeats(clearGraces(two, { ...C0, beat: 0 }).score)[0].graces).toBeUndefined();
     expect(clearGraces(s, at(0)).score).toBe(s);
   });
+  test('clearGrace takes only the grace on the cursor\'s string', () => {
+    const a = setGrace(setGrace(four(), at(1), 3).score, at(1, 2), 2).score; // graces on strings 2 and 3
+    // Another string's grace stays.
+    expect(firstBeats(clearGrace(a, at(1)).score)[1].graces?.[0].notes).toEqual([{ string: 2, fret: 2 }]);
+    // The last note out: the grace beat goes, and the list with it.
+    const one = clearGrace(clearGrace(a, at(1)).score, at(1, 2)).score;
+    expect('graces' in firstBeats(one)[1]).toBe(false);
+    // No grace on this string: the same score, no error.
+    const none = clearGrace(a, at(1, 0));
+    expect(none.score).toBe(a);
+    expect(none.error).toBeUndefined();
+    // A file's run of graces: refused, kept.
+    const two = tex('2.3.16{gr} 4.3.16{gr} 5.3.4 3.3.2. |').score;
+    const r = clearGrace(two, { ...C0, beat: 0, string: 3 });
+    expect(r.error).toMatch(/2 grace notes/);
+    expect(r.score).toBe(two);
+  });
   test('a rest never keeps graces: makeRest and clearNote of the last note take them', () => {
     const a = setGrace(four(), at(1), 3).score;
     expect(firstBeats(makeRest(a, at(1)).score)[1].graces).toBeUndefined();
@@ -258,6 +284,24 @@ describe('view: model beats ↔ AlphaTab beats', () => {
     expect(modelBeatIndex(bar, 3)).toBe(1);
     expect(modelBeatIndex(bar, 99)).toBe(3);
     expect(alphaTabBeatIndex(undefined, 2)).toBe(2);
+  });
+  test('grace runs read from the drawn voice map the same as the model bar', () => {
+    const s = tex('2.3.8{gr} 3.3.4 (2.3 2.2).16{gr} 1.3.16{gr} 5.3.4 7.3.4 2.3.8{gr ob} 9.3.4 |').score;
+    const bar = s.tracks[0].bars[0];
+    const drawn = alphaTexToScore(toAlphaTex(s)).tracks[0].staves[0].bars[0].voices[0].beats.filter((b) => !b.isEmpty);
+    const runs = drawnGraceRuns(drawn.map((b) => Number(b.graceType)));
+    expect(runs.beats).toHaveLength(bar.beats.length);
+    for (let k = 0; k < bar.beats.length; k++) expect(alphaTabBeatIndex(runs, k)).toBe(alphaTabBeatIndex(bar, k));
+    for (let i = 0; i < drawn.length; i++) expect(modelBeatIndex(runs, i)).toBe(modelBeatIndex(bar, i));
+    // The first grace of beat 1 (for playback): two graces lead into it.
+    expect(alphaTabBeatIndex(runs, 1) - (runs.beats[1].graces?.length ?? 0)).toBe(2);
+  });
+  test('voice-2 taps go by notated position: AlphaTab\'s displayStart ignores grace timing', () => {
+    const sc = alphaTexToScore('\\track "g" \\voice 3.3.8 3.3.8 3.3.4 3.3.2 | \\voice 2.3.8{gr ob} 5.3.4 4.3.16{gr} 5.3.4 5.3.2 |');
+    const v2 = sc.tracks[0].staves[0].bars[0].voices[1].beats;
+    expect(v2.map((b) => b.displayStart)).toEqual([0, 0, 960, 960, 1920]);
+    // playbackStart would put the on-beat grace's main beat at 120 and the grace before beat 3 at 840.
+    expect(v2[1].playbackStart).not.toBe(v2[1].displayStart);
   });
   test('beatAtTick finds the beat sounding at a time (for voice-2 taps)', () => {
     const bar = four().tracks[0].bars[0];

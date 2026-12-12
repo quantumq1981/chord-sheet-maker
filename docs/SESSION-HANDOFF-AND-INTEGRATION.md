@@ -16,7 +16,7 @@
 | W2b part 2 | #259 | Bar and track sheet: sections, meter and key changes, tempo changes, repeats, endings, tuning, capo; mid-bar tempo changes now reported instead of lost |
 | W2b part 3 | this branch (`claude/serene-faraday-5sk8tn`) | Bends (exact curves + 6 presets), slides out and in, grace notes: read, kept, written, edited; other effects (harmonics, trills, tremolo, whammy, fades) counted by name |
 
-Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1", "Phase W2b part 2", "Phase W2b part 3"). Tests: 509 passing (`npm test`), `npm run build` clean.
+Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1", "Phase W2b part 2", "Phase W2b part 3"). Tests: 513 passing (`npm test`), `npm run build` clean.
 
 ### How Write works (one paragraph)
 AlphaTab has no editor, so `src/write/` keeps its **own model** (string 0 = lowest, tuning low → high, 960 ticks
@@ -93,7 +93,7 @@ Edit: every mark is back, the same in all 8 tracks. At 390 px also: a half-typed
 W2b part 3 run: New tab · Guitar → 5 → (phone: Techniques) Bend full, Slide legato, Slide in from below, Grace 3 →
 Set → reload (kept); `carlton-larry-emotions_wound_us_so.gp4` and `Robben Ford - Aint Got Nothin…gp` → Edit →
 arrow through 120 beats, tapping the cursor's own spot on each beat with graces: the tap lands on the same beat
-(23/23). Check no
+(23/23); empty Grace + Set clears only the cursor string's grace. Check no
 horizontal overflow and no console errors. Mutation-check new ops (break them, confirm a test fails).
 
 ---

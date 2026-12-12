@@ -217,7 +217,7 @@ describe('AlphaTex', () => {
     const r = fromAlphaTab(loadScoreFromBytes(new Uint8Array(readFileSync('src/Steely Dan - Peg.gp4'))));
     expect(r.dropped.tracks).toBe(1);
     expect(droppedSummary(r.dropped)).toMatch(/track without strings/);
-    expect(droppedSummary({ tracks: 0, voiceNotes: 0, techniques: 0, durations: 0, tempoChanges: 0 })).toBe('');
+    expect(droppedSummary({ tracks: 0, voiceNotes: 0, techniques: 0, graces: 0, durations: 0, tempoChanges: 0 })).toBe('');
   });
 });
 

@@ -37,10 +37,15 @@ export interface Dropped {
   voiceNotes: number;
   /**
    * Techniques the model can't hold: artificial / tapped / pinch harmonics, trills,
-   * tremolo picking, whammy bar, fades, bend-graces, and grace notes with no beat to
-   * lead into (or leading into a rest). Counted once per note or beat they are on.
+   * tremolo picking, whammy bar, fades, bends with fewer than two points. Counted once
+   * per note or beat they are on.
    */
   techniques: number;
+  /**
+   * Grace notes left out: bend-graces, and graces with no beat to lead into (trailing
+   * at a bar's end) or leading into a rest. Counted per note.
+   */
+  graces: number;
   /** Lengths the model can't hold (double whole, 128th). */
   durations: number;
   /**
@@ -113,6 +118,8 @@ function readNote(note: AnyNote, strings: number, dropped: Dropped): EditNote | 
       kind: bendKindFromAlphaTab(Number(note.bendType)),
       points: note.bendPoints.map((p) => bendPoint(p.offset, p.value)),
     };
+  } else if (note.hasBend) {
+    dropped.techniques++; // a "bend" with no curve to hold
   }
   const so = slideOut(Number(note.slideOutType));
   if (so) en.slide = so;
@@ -174,7 +181,7 @@ function readVoice(
     if (graceType > 0) {
       const g = graceType <= 2 ? readBeat(b, strings, dropped) : null;
       // A bend-grace (3) is left out: GP7 export turns it into a real beat, too long for the bar.
-      if (graceType > 2) dropped.techniques++;
+      if (graceType > 2) dropped.graces += Math.max(1, b.notes.length);
       if (g) pending.push(graceType === 1 ? { ...g, onBeat: true } : g);
       continue;
     }
@@ -183,7 +190,7 @@ function readVoice(
     // A full-bar rest is a "whole" rest that lasts the bar, whatever the meter: write the bar's rests.
     // Its chord name (an N.C. over a bar's rest) goes on the first of them.
     if (beat.isFullBarRest) {
-      dropped.techniques += graceNotes(graces);
+      dropped.graces += graceNotes(graces);
       const rests = emptyBar(timeSig).beats;
       const chord = beat.chord?.name?.trim();
       if (chord && rests[0]) rests[0] = { ...rests[0], chord };
@@ -192,22 +199,18 @@ function readVoice(
     }
     const eb = readBeat(b, strings, dropped);
     if (!eb) {
-      dropped.techniques += graceNotes(graces);
+      dropped.graces += graceNotes(graces);
       continue;
     }
     // A rest never holds graces (ops keep it so): graces before a rest are left out.
-    if (graces.length && eb.rest) dropped.techniques += graceNotes(graces);
+    if (graces.length && eb.rest) dropped.graces += graceNotes(graces);
     else if (graces.length) eb.graces = graces;
     beats.push(eb);
   }
-  dropped.techniques += graceNotes(pending);
+  dropped.graces += graceNotes(pending);
   return beats;
 }
 
-/**
- * The score-wide marks of each master bar (key, repeats, endings, section, tempo
- * change). Tempo changes that aren't at a bar's start are counted, not kept.
- */
 /**
  * The tempo a bar starts at, if it sets one. GP files often hold several changes at
  * the very start of a bar (the same value twice, or a value and then the old one
@@ -219,6 +222,10 @@ function startTempo(mb: alphaTab.model.MasterBar): number | undefined {
   return starts.length ? Math.round(starts[starts.length - 1].value) : undefined;
 }
 
+/**
+ * The score-wide marks of each master bar (key, repeats, endings, section, tempo
+ * change). Tempo changes that aren't at a bar's start are counted, not kept.
+ */
 function readMarks(score: alphaTab.model.Score, dropped: Dropped): MasterMarks[] {
   return score.masterBars.map((raw, bi) => {
     const mb = raw as alphaTab.model.MasterBar & Record<string, unknown>;
@@ -244,7 +251,7 @@ function readMarks(score: alphaTab.model.Score, dropped: Dropped): MasterMarks[]
 }
 
 export function fromAlphaTab(score: alphaTab.model.Score): FromAlphaTabResult {
-  const dropped: Dropped = { tracks: 0, voiceNotes: 0, techniques: 0, durations: 0, tempoChanges: 0 };
+  const dropped: Dropped = { tracks: 0, voiceNotes: 0, techniques: 0, graces: 0, durations: 0, tempoChanges: 0 };
   const marks = readMarks(score, dropped);
   const tracks: EditTrack[] = [];
   const sourceTracks: number[] = [];
@@ -291,6 +298,7 @@ export function droppedSummary(d: Dropped): string {
   if (d.tracks) parts.push(`${d.tracks} track${d.tracks === 1 ? '' : 's'} without strings`);
   if (d.voiceNotes) parts.push(`${d.voiceNotes} note${d.voiceNotes === 1 ? '' : 's'} in a third or later voice`);
   if (d.techniques) parts.push(`${d.techniques} other effect${d.techniques === 1 ? '' : 's'} (harmonics, trills, whammy, fades…)`);
+  if (d.graces) parts.push(`${d.graces} grace note${d.graces === 1 ? '' : 's'} with nothing to lead into`);
   if (d.durations) parts.push(`${d.durations} very long or short note${d.durations === 1 ? '' : 's'}`);
   if (d.tempoChanges) parts.push(`${d.tempoChanges} tempo change${d.tempoChanges === 1 ? '' : 's'} inside a bar`);
   return parts.length ? `Not editable yet, left out: ${parts.join(', ')}.` : '';

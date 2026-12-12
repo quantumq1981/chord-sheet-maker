@@ -170,7 +170,7 @@ describe('tempo', () => {
     expect(r.dropped.tempoChanges).toBe(1);
     expect(r.score.tempo).toBe(100);
     expect(r.score.tracks[0].bars.some((b) => b.tempo)).toBe(false);
-    expect(droppedSummary({ tracks: 0, voiceNotes: 0, techniques: 0, durations: 0, tempoChanges: 2 })).toMatch(/2 tempo changes inside a bar/);
+    expect(droppedSummary({ tracks: 0, voiceNotes: 0, techniques: 0, graces: 0, durations: 0, tempoChanges: 2 })).toMatch(/2 tempo changes inside a bar/);
   });
 });
 

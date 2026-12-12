@@ -18,6 +18,7 @@ import { DURATIONS, SLIDE_INS, SLIDE_OUTS, type Cursor, type Duration, type Edit
 import {
   clampCursor,
   beatAt,
+  clearGrace,
   clearGraces,
   clearNote,
   deleteBar,
@@ -47,7 +48,7 @@ import { canRedo, canUndo, commit, redo, startHistory, undo, type History } from
 import { blankScore, TEMPLATES } from './templates';
 import { editToGpBytes } from './toAlphaTex';
 import {
-  alphaTabBeatIndex, beatAtTick, cursorLabel, graceDetail, loadSaved, modelBeatIndex, noteDetail, save, slideInWords, slideOutWords,
+  alphaTabBeatIndex, beatAtTick, cursorLabel, drawnGraceRuns, graceDetail, loadSaved, modelBeatIndex, noteDetail, save, slideInWords, slideOutWords,
   stringFromY, stringLabels,
 } from './view';
 
@@ -193,7 +194,8 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
 
   const commitGrace = useCallback(() => {
     const fret = Number(graceDraft.trim());
-    const error = apply((s, c) => (graceDraft.trim() === '' ? clearGraces(s, c) : setGrace(s, c, fret)));
+    // Empty: only this string's grace goes (Remove takes them all).
+    const error = apply((s, c) => (graceDraft.trim() === '' ? clearGrace(s, c) : setGrace(s, c, fret)));
     if (!error) graceRef.current?.blur(); // iOS: put the keyboard away
   }, [apply, graceDraft]);
 
@@ -238,11 +240,17 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     const api = apiRef.current as (alphaTabNS.AlphaTabApi & { boundsLookup?: alphaTabNS.rendering.BoundsLookup | null }) | null;
     return api?.boundsLookup ?? api?.renderer?.boundsLookup ?? null;
   };
-  const modelBeat = useCallback((c: Cursor) => {
-    const sc = apiRef.current?.score;
-    // Grace beats are drawn before their beat: count them to find the model beat's own.
-    const bar = historyRef.current?.present.score.tracks[c.track]?.bars[c.bar];
-    return sc?.tracks[c.track]?.staves[0]?.bars[c.bar]?.voices[0]?.beats[alphaTabBeatIndex(bar, c.beat)] ?? null;
+  /**
+   * The drawn beat of model beat `c` (voice 1). Grace beats are drawn before their beat,
+   * so they are counted — in the DRAWN voice, which lags the model by a render after an
+   * edit. `lead` asks for the first grace leading into it (where playback starts).
+   */
+  const modelBeat = useCallback((c: Cursor, lead = false) => {
+    const beats = apiRef.current?.score?.tracks[c.track]?.staves[0]?.bars[c.bar]?.voices[0]?.beats;
+    if (!beats) return null;
+    const runs = drawnGraceRuns(beats.map((b) => Number(b.graceType)));
+    const i = alphaTabBeatIndex(runs, c.beat) - (lead ? runs.beats[c.beat]?.graces?.length ?? 0 : 0);
+    return beats[i] ?? null;
   }, []);
 
   const placeBox = useCallback(() => {
@@ -295,7 +303,9 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     const barIndex = beat.voice.bar.index;
     const voiceIndex = beat.voice.index;
     const atIndex = beat.index;
-    const atTick = beat.playbackStart;
+    // The notated position (playbackStart moves graces and the beats after on-beat graces).
+    const atTick = beat.displayStart;
+    const drawnRuns = drawnGraceRuns(beat.voice.beats.map((b) => Number(b.graceType)));
     const note = lk.getNoteAtPos(beat, x, y);
     const bb = lk.findBeat(beat);
     setHistory((h) => {
@@ -310,7 +320,7 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
       }
       // Voice 1: by position (a grace → its beat). Voice 2 (read-only): the voice-1 beat sounding then.
       const modelBar = h.present.score.tracks[h.present.cursor.track]?.bars[barIndex];
-      const beatIndex = voiceIndex === 0 ? modelBeatIndex(modelBar, atIndex) : beatAtTick(modelBar, atTick);
+      const beatIndex = voiceIndex === 0 ? modelBeatIndex(drawnRuns, atIndex) : beatAtTick(modelBar, atTick);
       const c = clampCursor(h.present.score, { ...h.present.cursor, bar: barIndex, beat: beatIndex, string });
       return commit(h, { score: h.present.score, cursor: c });
     });
@@ -327,7 +337,7 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
       if (!pendingPlayRef.current) return;
       pendingPlayRef.current = false;
       const h = historyRef.current;
-      const b = modelBeat(h ? clampCursor(h.present.score, h.present.cursor) : START);
+      const b = modelBeat(h ? clampCursor(h.present.score, h.present.cursor) : START, true);
       if (b) api.tickPosition = b.absolutePlaybackStart;
       api.play();
     };
@@ -352,7 +362,7 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
       setEnablePlayer(true);
       return;
     }
-    const b = modelBeat(cursor);
+    const b = modelBeat(cursor, true);
     if (b) api.tickPosition = b.absolutePlaybackStart;
     api.play();
   }, [cursor, modelBeat, playing]);

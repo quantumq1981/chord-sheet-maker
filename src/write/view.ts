@@ -8,8 +8,26 @@ import { beatTicks, midiName, type Cursor, type EditBar, type EditNote, type Edi
 // order — plus each beat's grace beats written just before it. These map between
 // the two; a tap on a grace lands on the beat it leads into.
 
+/** What the index mapping needs of a bar: how many graces lead into each beat. */
+export interface GraceRuns { beats: readonly { graces?: readonly unknown[] }[] }
+
+/**
+ * The grace runs of a voice as AlphaTab drew it (grace types in order, 0 = a main
+ * beat): map against the DRAWN score, which lags the model by a render after an edit.
+ */
+export function drawnGraceRuns(graceTypes: readonly number[]): GraceRuns {
+  const beats: { graces?: unknown[] }[] = [];
+  let run: unknown[] = [];
+  for (const t of graceTypes) {
+    if (t > 0) { run.push(t); continue; }
+    beats.push(run.length ? { graces: run } : {});
+    run = [];
+  }
+  return { beats };
+}
+
 /** Index in AlphaTab's voice-1 beat list of model beat `beat`. */
-export function alphaTabBeatIndex(bar: EditBar | undefined, beat: number): number {
+export function alphaTabBeatIndex(bar: GraceRuns | undefined, beat: number): number {
   if (!bar) return beat;
   let i = 0;
   for (let k = 0; k < beat && k < bar.beats.length; k++) i += 1 + (bar.beats[k].graces?.length ?? 0);
@@ -17,7 +35,7 @@ export function alphaTabBeatIndex(bar: EditBar | undefined, beat: number): numbe
 }
 
 /** Model beat of AlphaTab voice-1 beat `index` (a grace → the beat it leads into). */
-export function modelBeatIndex(bar: EditBar | undefined, index: number): number {
+export function modelBeatIndex(bar: GraceRuns | undefined, index: number): number {
   if (!bar) return index;
   let i = 0;
   for (let k = 0; k < bar.beats.length; k++) {

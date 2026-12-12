@@ -151,7 +151,7 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   grace beats **before** that beat (`onBeat` for GP's on-beat type). Invariant: **a rest never holds graces**;
   `isPadding(b)` (rest, no chord, no graces) is the one predicate every op uses to decide what time it may take.
 - **Read (`fromAlphaTab`):** graces attach to the next main beat; a bend-grace, graces before a rest/full-bar rest
-  or trailing at a bar's end are dropped and counted. Harmonics (type > 1), trills, tremolo, whammy and fades are
+  or trailing at a bar's end are dropped and counted in `dropped.graces` (own line in the toast). Harmonics (type > 1), trills, tremolo, whammy and fades are
   counted under "other effects". Tempo: the **last** automation at a bar's start wins; only `ratioPosition > 0`
   counts as a change inside a bar.
 - **Write (`toAlphaTex`):** `{sib|sia}`, `{ss…}`, `{be kind (at q …)}`; graces as `{gr}` / `{gr ob}` beats before
@@ -160,14 +160,17 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   destination). Preset curves are GP7-exact. Corpora (ours 28 + TTP 78 files): every bend keeps its peak, every
   slide/slide-in/grace survives, and a second GP7 trip is a fixed point.
 - **Ops:** `setBend(preset|null)`, `setSlide`, `setSlideIn`, `setGrace(fret)` (one 1/8 grace before the beat, on
-  the cursor's string; refused on a rest or when the file put 2+ graces there), `clearGraces`. `makeRest` and
+  the cursor's string; refused on a rest or when the file put 2+ graces there), `clearGrace` (that string
+  only — what an empty Grace field does), `clearGraces` (Remove). `makeRest` and
   clearing a beat's last note drop its graces.
 - **View:** AlphaTab draws graces as beats, so `view.ts` maps indices both ways (`alphaTabBeatIndex`,
-  `modelBeatIndex`); voice-2 taps go by tick (`beatAtTick`) — this also fixed a voice-2 tap using voice 2's own index.
+  `modelBeatIndex`), counting graces in the **drawn** voice (`drawnGraceRuns`) — the render lags an edit. Voice-2
+  taps go by `displayStart` (notated; `playbackStart` shifts graces) via `beatAtTick` — this also fixed a voice-2 tap
+  using voice 2's own index. Play from the cursor starts at the first grace leading into the beat.
 - **UI:** Techniques pad gains Bend / Slide / Slide in selects (stacked one per row ≥ 1024 px, three across below)
   and a Grace field (numeric). The where-line names bend, slides and graces.
-- Tests: `src/write/__tests__/bendSlideGrace.test.ts` (24, corpus GP7 trip ~21 s, 120 s budget). 13 mutations, all
-  caught. Precedent checked: Tab-Translator-Pro stores one bend size and tags for slides/graces — lossy, not adopted.
+- Tests: `src/write/__tests__/bendSlideGrace.test.ts` (28, corpus GP7 trip ~21 s, 120 s budget). 18 mutations, all
+  caught. `code-review` (high) before the PR found 7 issues — all fixed. Precedent checked: Tab-Translator-Pro stores one bend size and tags for slides/graces — lossy, not adopted.
 
 ## ▶ Family chord grammar — third copy (2026-12-02)
 
