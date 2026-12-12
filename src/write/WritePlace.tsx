@@ -192,17 +192,27 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     else apply((s, c) => toggleTechnique(s, c, id));
   }, [apply]);
 
-  const commitGrace = useCallback(() => {
+  // The Grace and Chord fields also commit when they lose focus: the iPhone number pad has
+  // no return key, and Safari's ✓ above the keyboard only blurs — without this, what was
+  // typed would sit in the field unapplied. Unchanged text is a no-op (no undo step);
+  // Escape sets `cancelBlurRef` so its blur cancels instead.
+  const cancelBlurRef = useRef(false);
+  const commitGrace = useCallback((blur = true) => {
     const fret = Number(graceDraft.trim());
     // Empty: only this string's grace goes (Remove takes them all).
     const error = apply((s, c) => (graceDraft.trim() === '' ? clearGrace(s, c) : setGrace(s, c, fret)));
-    if (!error) graceRef.current?.blur(); // iOS: put the keyboard away
+    if (!error && blur) graceRef.current?.blur(); // iOS: put the keyboard away
   }, [apply, graceDraft]);
 
-  const commitChord = useCallback(() => {
+  const commitChord = useCallback((blur = true) => {
     apply((s, c) => setChord(s, c, chordDraft));
-    chordRef.current?.blur(); // iOS: put the keyboard away
+    if (blur) chordRef.current?.blur(); // iOS: put the keyboard away
   }, [apply, chordDraft]);
+
+  const onFieldBlur = useCallback((commitField: (blur: boolean) => void) => {
+    if (cancelBlurRef.current) { cancelBlurRef.current = false; return; }
+    commitField(false);
+  }, []);
 
   const move = useCallback((m: Move) => {
     entryRef.current = { digits: '', at: 0 };
@@ -645,7 +655,8 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
                 inputMode="numeric" pattern="[0-9]*" maxLength={2} enterKeyHint="done" disabled={!current || current.rest}
                 aria-describedby="write-grace-hint"
                 onChange={(e) => setGraceDraft(e.target.value.replace(/\D/g, ''))}
-                onKeyDown={(e) => { if (e.key === 'Escape') { setGraceDraft(graceHere === undefined ? '' : String(graceHere)); e.currentTarget.blur(); } }} />
+                onBlur={() => onFieldBlur(commitGrace)}
+                onKeyDown={(e) => { if (e.key === 'Escape') { cancelBlurRef.current = true; setGraceDraft(graceHere === undefined ? '' : String(graceHere)); e.currentTarget.blur(); } }} />
               <button type="submit" className="btn-quiet" disabled={!current || current.rest}>Set</button>
               {Boolean(graceBeats?.length) && (
                 <button type="button" className="btn-quiet" onClick={() => { apply(clearGraces); }}>Remove</button>
@@ -659,7 +670,8 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
               <input id="write-chord-input" ref={chordRef} value={chordDraft} placeholder="Am7"
                 autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="done"
                 onChange={(e) => setChordDraft(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Escape') { setChordDraft(beatChord); e.currentTarget.blur(); } }} />
+                onBlur={() => onFieldBlur(commitChord)}
+                onKeyDown={(e) => { if (e.key === 'Escape') { cancelBlurRef.current = true; setChordDraft(beatChord); e.currentTarget.blur(); } }} />
               <button type="submit" className="btn-quiet">Set</button>
               {beatChord && (
                 <button type="button" className="btn-quiet" onClick={() => { apply((s, c) => setChord(s, c, '')); }}>Remove</button>

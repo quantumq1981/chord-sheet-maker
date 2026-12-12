@@ -16,7 +16,7 @@
 | W2b part 2 | #259 | Bar and track sheet: sections, meter and key changes, tempo changes, repeats, endings, tuning, capo; mid-bar tempo changes now reported instead of lost |
 | W2b part 3 | this branch (`claude/serene-faraday-5sk8tn`) | Bends (exact curves + 6 presets), slides out and in, grace notes: read, kept, written, edited; other effects (harmonics, trills, tremolo, whammy, fades) counted by name |
 
-Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1", "Phase W2b part 2", "Phase W2b part 3"). Tests: 513 passing (`npm test`), `npm run build` clean.
+Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1", "Phase W2b part 2", "Phase W2b part 3"). Tests: 514 passing (`npm test`), `npm run build` clean.
 
 ### How Write works (one paragraph)
 AlphaTab has no editor, so `src/write/` keeps its **own model** (string 0 = lowest, tuning low → high, 960 ticks
@@ -58,8 +58,12 @@ whatever it can't hold yet; Done loads the edited score back into Chart as `<tit
 2. **W2b — Write extras** (plan in `FAMILY-DESIGN.md` §5). **Part 1 done 2026-12-12** (voice 2 carried,
    techniques, chord names), **part 2 done 2026-12-12** (bar marks, tuning, capo) and **part 3 done 2026-12-12**
    (bends, slides, grace notes — see CLAUDE.md). Left over:
-   - **iOS check of part 3** (selects, grace numeric keyboard on the docked pad): a cloud simulator only opens
-     public URLs, so it runs against the Pages build after merge.
+   - **iOS check of part 3 — done 2026-12-12** (iPhone 16 Pro simulator, iOS 27.2, Safari, live Pages build after
+     #260): Techniques tab fits the docked pad; Bend / Slide / Slide in open iOS's native menus with every option
+     readable; bend drawn; the Grace field brings up the number pad. **Found:** that pad has no return key and
+     Safari's ✓ only blurs, so a typed grace was silently left unapplied → Grace and Chord now commit on blur
+     (unchanged text = no undo step; Escape cancels). While a field has the keyboard up, the docked pad covers the
+     score (as the Chord field always did). The Bend select clips "Bend full" slightly at 402 px in Safari.
    - Counted, not editable: artificial harmonics (384 in the corpus), trills, tremolo, whammy, fades, bend-graces,
      graces before rests; one tempo change inside a bar in the corpus (needs beat-level tempo — not worth it yet).
    - Bend editing is presets only (½, full, 1½, bend-release, pre-bend, pre-bend-release); a file's own curve is kept

@@ -204,6 +204,8 @@ describe('ops', () => {
     const a = setGrace(s, at(1), 3).score;
     expect(firstBeats(a)[1].graces).toEqual([{ dur: 8, dots: 0, tuplet: 0, rest: false, notes: [{ string: 3, fret: 3 }] }]);
     expect(barTicks(a.tracks[0].bars[0])).toBe(barTicks(s.tracks[0].bars[0]));
+    // The same fret again (blur, then Set): the same score — no extra undo step.
+    expect(setGrace(a, at(1), 3).score).toBe(a);
     // Same string: replaced. Another string: added to the same grace beat.
     expect(firstBeats(setGrace(a, at(1), 4).score)[1].graces?.[0].notes).toEqual([{ string: 3, fret: 4 }]);
     expect(firstBeats(setGrace(a, at(1, 2), 2).score)[1].graces?.[0].notes).toEqual([{ string: 2, fret: 2 }, { string: 3, fret: 3 }]);
