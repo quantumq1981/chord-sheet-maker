@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Icon from '../shell/Icon';
 import { addToSetlist, buildBackup, listSongs, moveInSetlist, newId, removeFromSetlist, setlistSongs, type Setlist } from './model';
-import type { LibraryStore } from './store';
+import type { LibraryStore, RestoreResult } from './store';
 
 interface Props {
   store: LibraryStore;
@@ -28,6 +28,16 @@ interface Toast {
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** "Restored: 1 new song, 0 songs updated, 1 new setlist. 2 records couldn't be read and were skipped." */
+function restoreSummary(r: RestoreResult): string {
+  const parts = [plural(r.added, 'new song'), `${plural(r.updated, 'song')} updated`];
+  if (r.setlistsAdded) parts.push(plural(r.setlistsAdded, 'new setlist'));
+  if (r.setlistsUpdated) parts.push(`${plural(r.setlistsUpdated, 'setlist')} updated`);
+  let s = `Restored: ${parts.join(', ')}.`;
+  if (r.skipped) s += ` ${plural(r.skipped, 'record')} couldn't be read and ${r.skipped === 1 ? 'was' : 'were'} skipped.`;
+  return s;
+}
 
 export default function LibraryPlace({ store, openSongId, onOpenWrite, onOpenChart, onPlaySet }: Props) {
   const state = useSyncExternalStore(store.subscribe, store.snapshot);
@@ -134,7 +144,7 @@ export default function LibraryPlace({ store, openSongId, onOpenWrite, onOpenCha
     const r = await store.restore(await file.text());
     if ('error' in r) { setToast({ text: r.error, error: true }); return; }
     setToast({
-      text: `Restored: ${plural(r.added, 'new song')}, ${plural(r.updated, 'song')} updated.`,
+      text: restoreSummary(r),
       undo: () => { void store.undoRestore(r.undo); },
     });
   };
@@ -147,15 +157,19 @@ export default function LibraryPlace({ store, openSongId, onOpenWrite, onOpenCha
   return (
     <section className="library-place" aria-labelledby="library-title">
       <h1 id="library-title" className="open-place__title">Library</h1>
-      {!state.available && (
+      {!state.available ? (
         <p className="library-warn" role="alert">
-          This browser won't keep songs (private browsing, or storage is full). They stay until the page closes: back up to keep them.
+          This browser won't keep songs (private browsing, or storage is blocked). They stay until the page closes: back up to keep them.
+        </p>
+      ) : state.writeFailed && (
+        <p className="library-warn" role="alert">
+          The last change couldn't be saved (storage may be full). Songs saved before it are kept; back up to be safe.
         </p>
       )}
       <div className="library-tabs" role="tablist" aria-label="Library">
         {(['songs', 'setlists'] as const).map((t) => (
           <button key={t} type="button" role="tab" aria-selected={tab === t} className="library-tab" onClick={() => { setTab(t); setOpenList(null); }}>
-            {t === 'songs' ? `Songs (${state.songs.length - hidden.filter((h) => h.startsWith('s-')).length})` : 'Setlists'}
+            {t === 'songs' ? `Songs (${state.songs.filter((x) => !hidden.includes(x.id)).length})` : 'Setlists'}
           </button>
         ))}
       </div>

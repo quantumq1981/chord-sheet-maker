@@ -80,7 +80,7 @@ describe('backup', () => {
   test('round trip', () => {
     const text = buildBackup(songs, sets, Date.parse(at('10')));
     const back = parseBackup(text);
-    expect(back).toEqual({ songs, setlists: sets });
+    expect(back).toEqual({ songs, setlists: sets, skipped: 0 });
     expect(JSON.parse(text)).toMatchObject({ app: 'chord-sheet-maker', kind: 'library', v: 1, exportedAt: at('10') });
   });
   test('a foreign or broken file is refused with a sentence; a bad record is skipped', () => {
@@ -88,6 +88,6 @@ describe('backup', () => {
     expect(parseBackup(JSON.stringify({ app: 'chord-sheet-maker-pro', data: {} }))).toHaveProperty('error');
     expect(parseBackup(JSON.stringify({ app: 'chord-sheet-maker', kind: 'library', v: 2, songs: [], setlists: [] }))).toHaveProperty('error');
     const mixed = JSON.stringify({ app: 'chord-sheet-maker', kind: 'library', v: 1, songs: [songs[0], { id: 'x' }], setlists: [sets[0], 5] });
-    expect(parseBackup(mixed)).toEqual({ songs: [songs[0]], setlists: [sets[0]] });
+    expect(parseBackup(mixed)).toEqual({ songs: [songs[0]], setlists: [sets[0]], skipped: 2 });
   });
 });
