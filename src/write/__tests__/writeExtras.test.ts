@@ -164,3 +164,21 @@ describe('chord names (family chord grammar)', () => {
     expect(roundTrip(s).tracks[0].bars[0].beats[0].chord).toBe('C "add" 9');
   });
 });
+
+describe('a chord on a rest is not padding', () => {
+  const quarters = () => setDuration(blankScore('guitar', { bars: 1 }), C0, 4).score; // q h q rests
+  test('lengthening the beat before it is refused instead of eating the chord', () => {
+    let s = setDuration(quarters(), { ...C0, beat: 1 }, 4).score; // q q q q
+    s = setChord(s, { ...C0, beat: 1 }, 'Am7').score;
+    const r = setDuration(s, C0, 2);
+    expect(r.error).toBeTruthy();
+    expect(r.score).toBe(s);
+  });
+  test('insert beat does not take a chord-bearing rest from the end of the bar', () => {
+    let s = setDuration(quarters(), { ...C0, beat: 1 }, 4).score; // q q q q
+    s = setChord(s, { ...C0, beat: 3 }, 'N.C.').score;
+    const r = insertBeat(s, C0, 4);
+    expect(r.error).toBeTruthy();
+    expect(r.score).toBe(s);
+  });
+});

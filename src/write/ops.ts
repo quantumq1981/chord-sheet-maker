@@ -222,6 +222,9 @@ export function setChord(score: EditScore, cursor: Cursor, text: string): OpResu
 
 // ─── lengths ───────────────────────────────────────────────────────────────
 
+/** A rest an op may use up as free time: a rest with a chord name over it is content, like a note. */
+const padding = (b: EditBeat): boolean => b.rest && !b.chord;
+
 /**
  * Give beat `index` of `bar` a new length, keeping the bar within its meter.
  * Returns null when the longer beat would run into a note.
@@ -244,7 +247,7 @@ export function resizeBeat(bar: EditBar, index: number, replacement: EditBeat): 
     let i = 0;
     while (need > 0 && i < after.length) {
       const b = after[i];
-      if (!b.rest) break;
+      if (!padding(b)) break;
       const t = beatTicks(b);
       if (t <= need) {
         need -= t;
@@ -304,7 +307,7 @@ export function insertBeat(score: EditScore, cursor: Cursor, dur: Duration): OpR
   const beats = [...bar.beats];
   while (need > 0 && beats.length > c.beat + 1) {
     const last = beats[beats.length - 1];
-    if (!last.rest) break;
+    if (!padding(last)) break;
     const t = beatTicks(last);
     beats.pop();
     if (t > need) {
