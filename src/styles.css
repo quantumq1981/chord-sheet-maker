@@ -2190,6 +2190,9 @@ details.share-group > summary,
 }
 .write-pad__where { margin: 0; font-size: 14px; font-weight: 600; }
 .write-pad__hint { margin: 0; font-size: 12px; color: var(--text-muted); }
+/* W3: MIDI keyboard on (step entry) */
+.write-midi--on { background: var(--brand-light); border-color: var(--brand-border); color: var(--brand-dark); }
+.write-pad__midi { margin: 0; font-size: 12px; color: var(--brand-dark); overflow-wrap: anywhere; }
 .write-strings { display: grid; grid-template-columns: repeat(auto-fit, minmax(36px, 1fr)); gap: 4px; }
 .write-digits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .write-lengths { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
