@@ -156,6 +156,7 @@ export function createLibraryStore(backend: LibraryBackend, opts: { now?: () => 
     async saveWork(id, score, cursor) {
       if (forgotten.has(id)) return;
       const old = state.songs.find((s) => s.id === id);
+      if (old && JSON.stringify(old.score) === JSON.stringify(score) && (['track', 'bar', 'beat', 'string'] as const).every((k) => old.cursor[k] === cursor[k])) return;
       const t = now();
       await putSong({ v: 1, id, score: clone(score), cursor: { ...cursor }, createdAt: old?.createdAt ?? t, updatedAt: t });
     },

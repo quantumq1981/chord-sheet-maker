@@ -32,6 +32,14 @@ describe('library store', () => {
     await fresh.ready();
     expect(fresh.snapshot().songs.map((s) => s.score.title)).toEqual(['One, again']);
   });
+  test('saving unchanged work is a no-op (opening a song must not move it to the top)', async () => {
+    const st = createLibraryStore(memoryBackend(), { now });
+    await st.ready();
+    await st.saveWork('s1', score('Same'), C);
+    const before = st.snapshot().songs[0];
+    await st.saveWork('s1', score('Same'), { ...C });
+    expect(st.snapshot().songs[0]).toBe(before);
+  });
   test('subscribers hear every change', async () => {
     const st = createLibraryStore(memoryBackend(), { now });
     await st.ready();

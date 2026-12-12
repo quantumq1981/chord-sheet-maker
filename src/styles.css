@@ -2280,3 +2280,36 @@ details.share-group > summary,
 .midi-pick__fit--warn { color: var(--error-text); }
 .midi-pick__actions { display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; position: sticky; bottom: 0; background: var(--chrome); padding-top: var(--space-2); }
 .midi-pick__actions .btn-quiet { border: 1px solid var(--line); background: var(--surface); }
+
+/* ── Library (W4): songs and setlists ── */
+.library-place { max-width: 880px; width: 100%; margin: 0 auto; padding: var(--space-8) var(--space-4) calc(var(--space-8) * 2); display: flex; flex-direction: column; gap: var(--space-4); }
+.library-warn { margin: 0; padding: var(--space-3); border: 1px solid var(--warning-border); background: var(--warning-light); border-radius: var(--radius); }
+.library-tabs { display: flex; gap: var(--space-2); border-bottom: 1px solid var(--line); }
+.library-tab { min-height: 44px; padding: 0 var(--space-4); border: 0; border-bottom: 3px solid transparent; background: none; font: inherit; font-weight: 600; color: var(--text-muted); cursor: pointer; }
+.library-tab[aria-selected='true'] { color: var(--brand); border-bottom-color: var(--brand); }
+.library-search, .library-rename { width: 100%; min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius); font: inherit; background: var(--surface); color: var(--text); box-sizing: border-box; }
+.library-search { margin: var(--space-3) 0; }
+.library-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.library-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); min-width: 0; }
+.library-row__open { flex: 1 1 0; min-width: 0; min-height: 44px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.library-row__title { font-weight: 600; overflow-wrap: anywhere; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.library-row__plain { flex: 1 1 0; min-width: 0; }
+.library-row__meta { font-size: 14px; color: var(--text-muted); overflow-wrap: anywhere; }
+.library-badge { font-size: 12px; font-weight: 600; color: var(--brand); background: var(--brand-light); border: 1px solid var(--brand-border); border-radius: 999px; padding: 0 var(--space-2); }
+.library-menu { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border-muted); }
+.library-add { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; }
+.library-add select { min-height: 44px; font: inherit; }
+.library-danger { color: var(--error-text); }
+.library-setlist-head { display: flex; align-items: center; gap: var(--space-2); }
+.library-setlist-head .library-rename { flex: 1; }
+.library-actions, .library-backup { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
+.library-backup { border-top: 1px solid var(--line); padding-top: var(--space-4); }
+.library-backup .setting-hint { flex-basis: 100%; margin: 0; }
+.library-place .status-line { display: flex; align-items: center; gap: var(--space-2); }
+.library-place .status-line .btn-quiet { margin-left: auto; }
+.set-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--brand-light); border-bottom: 1px solid var(--brand-border); }
+.set-bar__name { flex: 1 1 auto; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.library-tab:hover { background: none; color: var(--text); }
+.library-tab[aria-selected='true']:hover { color: var(--brand); }
+.library-place [role='tabpanel'] > .btn-primary { margin: var(--space-3) 0; }
+.library-tab { font-size: 1rem; border-radius: 0; }
