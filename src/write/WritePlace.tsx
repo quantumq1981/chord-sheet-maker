@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type * as alphaTabNS from '@coderline/alphatab';
 import AlphaTabRenderer from '../renderers/AlphaTabRenderer';
+import BarSheet from './BarSheet';
 import Icon from '../shell/Icon';
 import { claimPlayback, releasePlayback } from '../shell/audioSession';
 import type { AlphaTabUiSettings } from '../types/alphatab';
@@ -121,6 +122,7 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
   // Phones and iPad portrait show one half of the keypad at a time (≥ 1024 px shows both).
   const [padTab, setPadTab] = useState<'notes' | 'more'>('notes');
   const [chordDraft, setChordDraft] = useState('');
+  const [barSheet, setBarSheet] = useState(false);
   const chordRef = useRef<HTMLInputElement>(null);
   const apiRef = useRef<alphaTabNS.AlphaTabApi | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -153,15 +155,17 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     save(storage(), history ? { v: 1, score: history.present.score, cursor: history.present.cursor } : null);
   }, [history]);
 
-  const apply = useCallback((f: (s: EditScore, c: Cursor) => OpResult) => {
+  /** Run an op; a refusal shows as a toast and is returned (the Bar and track sheet shows it too). */
+  const apply = useCallback((f: (s: EditScore, c: Cursor) => OpResult): string | undefined => {
     const h = historyRef.current;
-    if (!h) return;
+    if (!h) return undefined;
     const r = f(h.present.score, clampCursor(h.present.score, h.present.cursor));
     if (r.error) {
       setMessage({ text: r.error, error: true });
-      return;
+      return r.error;
     }
     setHistory(commit(h, { score: r.score, cursor: r.cursor }));
+    return undefined;
   }, [setHistory]);
 
   const typeDigit = useCallback((d: number) => {
@@ -340,6 +344,8 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      // An open sheet (Bar and track) keeps the keys: digits there must not type frets.
+      if (t?.closest?.('dialog[open]')) return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); return; }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); return; }
@@ -444,6 +450,8 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
               <span>{playing === 'loading' ? 'Loading sounds…' : playing === 'playing' ? 'Stop' : 'Play'}</span>
             </button>
           </div>
+          <button type="button" className="icon-btn" aria-label="Bar and track" title="Bar and track"
+            onClick={() => setBarSheet(true)}><Icon name="settings" /></button>
           <details className="write-more">
             <summary className="btn-quiet">New</summary>
             <div className="write-more__menu">
@@ -456,6 +464,8 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
           <button type="button" className="btn-primary" onClick={() => onDone(score)}>Done</button>
         </div>
       </header>
+
+      <BarSheet open={barSheet} onClose={() => setBarSheet(false)} score={score} cursor={cursor} apply={apply} />
 
       {message && (
         <p role="status" className={`status-line${message.error ? ' error' : ''}`}>

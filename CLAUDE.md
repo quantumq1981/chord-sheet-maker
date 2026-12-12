@@ -24,7 +24,7 @@ The family is **recognize → write → finish** (was "normalize" until 2026-12-
 - **Shared design rules — `docs/FAMILY-DESIGN.md`** (the same file in all three repos; change all three together). One name per thing (Open · Chart · Listen/Write/Perform · Library, Share, Chart settings, chord sheet, toasts), two themes with one brand orange (Desk `#b8350f` / Stage `#ff6b35`), Share-sheet order, the cross-repo order of work and a checklist for every UI change. Family design canvas: https://claude.ai/artifact/V6cspD2hdxLg4nRr7UEy3Q (private). **Before any UI work in this repo, read it and check the change against the other two apps.**
 
 **This repo is the family's score & tab editor (the "write" stage).** Design canvas:
-https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅: voice 2, techniques, chord names), W3 MIDI in
+https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 bends/slides/grace), W3 MIDI in
 (`docs/FAMILY-DESIGN.md` §5). **Session handoff (state, gotchas, open items, how to verify):
 `docs/SESSION-HANDOFF-AND-INTEGRATION.md` → "Start here".**
 
@@ -117,6 +117,32 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   chord form's min-content push the page wider than 390 px.
 - Tests: `src/write/__tests__/writeExtras.test.ts`; the corpus round trip now counts voice-2 beats too. Every new
   rule was mutation-checked (7 mutations, all caught).
+
+## ▶ Phase W2b part 2 — bar marks, tuning, capo (2026-12-12)
+
+- **Bar marks on `EditBar`** (`model.ts` `BAR_MARK_KEYS`): `key?: {fifths, minor?}` (absent = C major, held on every
+  bar like `timeSig`), `repeatStart?`, `repeatEnd?` (times played), `endings?: number[]`, `section?: {marker, text}`,
+  `tempo?` (a change at the bar's start; bar 1's tempo is `score.tempo`). They are AlphaTab **master-bar** data, so
+  every track's bar at an index holds the same values: every op in `barOps.ts` sets them on all tracks, and
+  `toAlphaTex` writes them **only on the first track's line** (`\ts` stays on every line as before).
+- **AlphaTex (measured, AlphaTab 1.8):** `\ro`, `\rc n`, `\ae (1 2)` (bitmask in the model), `\section "Verse"` or
+  `\section ("A" "Verse")` (with a rehearsal letter), `\tempo n` in a bar line. **Keys:** majors as written (`\ks Bb`,
+  `\ks F#`), minors only as `<root>minor` (`\ks f#minor`): `\ks Am` is a parse error and `\ks (E minor)` silently
+  reads **E major**. All 30 names are checked in a test.
+- **Ops (`barOps.ts`):** `setMeter` and `setKey` run from the cursor's bar to the next change. `setMeter` refits each
+  voice: trailing plain rests go while the bar is too long, a note or a chord name in the way refuses (naming the bar,
+  voice 2 too), then exact rests fill it. `toggleRepeatStart`, `setRepeatEnd` (0 removes), `toggleEnding`,
+  `setSection` (keeps a file's rehearsal letter), `setTempo` (bar 1 = score tempo; `null` removes a change),
+  `setTuning` (same string count; frets stay, so pitches move), `setCapo`. Presets: `templates.ts` `TUNINGS` /
+  `tuningsFor`. **Insert bar now carries the key in force** (it used to make a C-major bar = a spurious key change).
+- **Tempo changes inside a bar** can't be held (one per bar, at its start): counted in `dropped.tempoChanges` and
+  named in the toast. Before this they were lost silently. Corpus: 2 bar-start changes kept, 23 mid-bar reported.
+- Corpus round trip: every key (1,027 bars), repeat (13 starts, 14 ends), ending (8) and section (75) in all 28 files
+  survives exactly (`barOps.test.ts`). 8 mutations of the new rules, all caught.
+- **UI `BarSheet.tsx`:** the **Bar and track** sheet (settings icon in the Write toolbar; family `Sheet`, side
+  placement): section, meter, key, tempo, repeat start / end ×n, endings 1–4, tuning, capo. Refusals show **inside
+  the sheet** (on a phone it covers the toast). Each field's draft resets only from its own value. Keys pressed with
+  focus in an open dialog don't reach the keypad shortcuts.
 
 ## ▶ Family chord grammar — third copy (2026-12-02)
 
