@@ -143,6 +143,35 @@ describe('library store', () => {
     expect(st.snapshot()).toMatchObject({ available: true, writeFailed: false });
     expect((await be.load()).songs[0].score.title).toBe('B');
   });
+  test('a failed song save keeps the warning until that song is saved, even when other writes succeed', async () => {
+    const be = memoryBackend();
+    let blockS1 = true;
+    const picky: LibraryBackend = { ...be, putSong: (r) => (blockS1 && r.id === 's1' ? Promise.reject(new Error('quota')) : be.putSong(r)) };
+    const st = createLibraryStore(picky, { now });
+    await st.ready();
+    await st.saveWork('s1', score('Unsaved'), C);
+    expect(st.snapshot().writeFailed).toBe(true);
+    // Other records save fine, but s1 still isn't stored: the warning stays.
+    await st.saveWork('s2', score('Fine'), C);
+    await st.putSetlist({ v: 1, id: 'l1', name: 'Set', songIds: [], createdAt: new Date(now()).toISOString(), updatedAt: new Date(now()).toISOString() });
+    expect(st.snapshot().writeFailed).toBe(true);
+    expect((await be.load()).songs.map((s) => s.id)).toEqual(['s2']);
+    // Once storage takes s1 again, the next write retries it and the warning goes.
+    blockS1 = false;
+    await st.saveWork('s2', score('Fine again'), C);
+    expect((await be.load()).songs.map((s) => s.id).sort()).toEqual(['s1', 's2']);
+    expect(st.snapshot().writeFailed).toBe(false);
+  });
+  test('deleting the song whose save failed clears the warning', async () => {
+    const be = memoryBackend();
+    const picky: LibraryBackend = { ...be, putSong: (r) => (r.id === 's1' ? Promise.reject(new Error('quota')) : be.putSong(r)) };
+    const st = createLibraryStore(picky, { now });
+    await st.ready();
+    await st.saveWork('s1', score('Unsaved'), C);
+    expect(st.snapshot().writeFailed).toBe(true);
+    await st.deleteSong('s1');
+    expect(st.snapshot().writeFailed).toBe(false);
+  });
   test('records that are not songs or setlists are left out when loading', async () => {
     const be = memoryBackend();
     const good = createLibraryStore(be, { now });

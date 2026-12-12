@@ -1,6 +1,18 @@
 # Session Handoff — chord-sheet-maker
 
-## ▶ Start here (updated 2026-12-12, W4 Library built)
+## ▶ Start here (updated 2026-12-12, W4 Library done; now: device pass + Pro Phase 7)
+
+### Where the owner left the work (2026-12-12) — read first in a fresh session
+The owner asked for, in order: (1) **fix the Library save-warning gap** (Codex P2 on #268: a later good write
+cleared the warning while the failed song was still unsaved) — done on branch `claude/brave-turing-cmttg0`, see
+CLAUDE.md "Phase W4"; (2) **a phone run on Limrun** (cloud iOS simulator, the owner OK'd it — tools
+`mcp__Limrun__create-ios-simulator`, `ios-open-url`, `ios-use`, `ios-screenshot-and-element-tree`; read the element
+tree, not only the screenshot; delete the instance when done) against the live sites
+`https://quantumq1981.github.io/chord-sheet-maker/` (Library: Write → New tab → type → Library lists it → reload →
+still there; setlist + Play set; Back up — the simulator can't judge audio or show print); (3) **begin Pro Phase 7, the
+chord sheet** (repo `chord-sheet-maker-pro`, plan in its `docs/UI-REDESIGN-HANDOFF.md` → Phase 7; first step:
+re-vendor `recognitionEngine.mjs` from Tab-Translator-Pro so `readChord` exists). Results of (2) and progress on (3)
+are written into this section and Pro's handoff as they happen.
 
 **Role now:** this repo is the family's **score & tab editor**, the *Write* stage of recognize → **write** → finish
 (Tab Translator Pro → Chord Sheet Maker → Chord Sheet Maker Pro). Rules shared by all three apps:
