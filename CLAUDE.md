@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-12 (W3 follow-up: MIDI part + tuning picker)
+Last updated: 2026-12-12 (MIDI picker counts = the import's; next phase: W4 Library)
 
 ---
 
@@ -263,17 +263,21 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
 
 - **Why before, not after:** MIDI has no strings; the import fingers each part on a tuning. Changing the tuning later in
   Write keeps the frets (pitches move), so the tuning and capo are chosen BEFORE the notes are fingered.
-- **Pure (`midiFile.ts`, `midiPicker.test.ts` 14 tests, 7 mutations all caught):** `planMidi(bytes, {title})` →
+- **Pure (`midiFile.ts`, `midiPicker.test.ts` 16 tests, 10 mutations all caught):** `planMidi(bytes, {title})` →
   `{title, parts: MidiPartInfo[] (index, name, program, notes, lowest, highest, pitches [midi,count][], tuning), drumParts}`
-  (throws like the import when there is nothing to tab); `partMisses(part, tuning, capo)` = notes no string reaches —
-  **the same count the import reports** (tested equal); `defaultChoices(plan)` = what the import does unchosen;
+  (throws like the import when there is nothing to tab); `partFits(plan, choices)` → per chosen part
+  `{outOfRange, crowded}` — **the import's own counts**: it runs the import's code (`importLayout` = bars + grid of the
+  CHOSEN parts, then `segmentAndFinger` = one voice + Viterbi fingering), so a chord with more notes than strings, or
+  past the hand's reach, is counted too (`crowded`; the old per-pitch `partMisses` said "Every note fits" while the import
+  dropped them — fixed 2026-12-12). The grid depends on which parts are chosen (triplet detection, last bar), so the
+  counts take the whole choice list. `report.crowded` is new in the import and live-take reports and toasts; `defaultChoices(plan)` = what the import does unchosen;
   `midiToEditScore(bytes, {title, parts?: MidiPartChoice[]})` — `{part, tuning (4–8 strings, low→high), capo 0–12}`,
   chosen parts only, in the chosen order, bars to the end of the CHOSEN parts; bad choices throw a sentence.
   Track name = the file's, else `instrumentFor(tuning)` (Bass / Guitar). `gmFamily(program)` names the GM family.
   `report.partsOver`: parts past 16 left out when nobody chose (was silent) — named in the toast.
 - **UI `write/MidiImportSheet.tsx`** ("Open MIDI as tab", family `Sheet`, side placement): one card per part —
   checkbox, GM family · notes · range, Tuning (every `TUNINGS` preset, so a part can be read as bass), Capo, and a
-  live "Every note fits" / "N notes out of range: left out"; All / None (First 16); Open N parts as tab is disabled
+  live "Every note fits" / "Left out: N notes out of range, M chord notes the strings or the hand can't hold"; All / None (First 16); Open N parts as tab is disabled
   with none or > 16; Cancel loads nothing. App: Open's MIDI branch → `planMidi` → `midiPick` state → `openMidi`.
   `csm:edit:v1` MIDI envelopes keep the defaults (no picker; Write's Bar and track sheet is there after).
 - Test helper `src/write/__tests__/smfFixture.ts` (SMF writer, shared by midiIn/midiPicker tests).
