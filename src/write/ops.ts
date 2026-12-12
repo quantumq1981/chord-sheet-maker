@@ -10,14 +10,18 @@
 // one uses up the rests that follow it, and is refused if a note is in the way.
 
 import { formatChordName, parseChordName } from '../chordGrammar/chordGrammar.js';
+import { BEND_PRESETS, type BendPresetId } from './bend';
 import {
   barCapacity,
   barTicks,
   beatTicks,
   emptyBar,
+  isPadding,
   MAX_FRET,
   exactRests,
   FX_ORDER,
+  SLIDE_INS,
+  SLIDE_OUTS,
   type Cursor,
   type Duration,
   type EditBar,
@@ -25,6 +29,9 @@ import {
   type EditScore,
   type EditNote,
   type EditTrack,
+  type GraceBeat,
+  type SlideIn,
+  type SlideOut,
   type Technique,
   type TimeSig,
 } from './model';
@@ -106,20 +113,27 @@ export function clearNote(score: EditScore, cursor: Cursor): OpResult {
     beats: bar.beats.map((b, i) => {
       if (i !== c.beat) return b;
       const notes = b.notes.filter((n) => n.string !== c.string);
-      return { ...b, notes, rest: notes.length === 0 };
+      if (notes.length) return { ...b, notes };
+      // A rest never leads in with graces: they go with the beat's last note.
+      const { graces: _g, ...rest } = b;
+      return { ...rest, notes, rest: true };
     }),
   }));
   return ok(next, c);
 }
 
-/** Turn the beat into a rest (its notes go), keeping its length. */
+/** Turn the beat into a rest (its notes and any grace notes into it go), keeping its length. */
 export function makeRest(score: EditScore, cursor: Cursor): OpResult {
   const c = clampCursor(score, cursor);
   const beat = beatAt(score, c);
   if (!beat || beat.rest) return ok(score, c);
   const next = withBar(score, c.track, c.bar, (bar) => ({
     ...bar,
-    beats: bar.beats.map((b, i) => (i === c.beat ? { ...b, rest: true, notes: [] } : b)),
+    beats: bar.beats.map((b, i) => {
+      if (i !== c.beat) return b;
+      const { graces: _g, ...rest } = b;
+      return { ...rest, rest: true, notes: [] };
+    }),
   }));
   return ok(next, c);
 }
@@ -183,6 +197,100 @@ export function toggleDead(score: EditScore, cursor: Cursor): OpResult {
   }), c);
 }
 
+// ─── bends and slides ──────────────────────────────────────────────────────
+
+/** Put a bend preset on the note on the cursor's string, or remove its bend (null). */
+export function setBend(score: EditScore, cursor: Cursor, preset: BendPresetId | null): OpResult {
+  const p = preset === null ? null : BEND_PRESETS.find((x) => x.id === preset);
+  if (p === undefined) return fail(score, cursor, `Unknown bend "${preset}".`);
+  const c = clampCursor(score, cursor);
+  const note = noteAt(score, c);
+  if (!note) return fail(score, cursor, NO_NOTE);
+  if (!p && !note.bend) return ok(score, c);
+  return ok(withNote(score, c, (n) => {
+    const { bend: _old, ...rest } = n;
+    return p ? { ...rest, bend: { kind: p.bend.kind, points: p.bend.points.map((pt) => ({ ...pt })) } } : rest;
+  }), c);
+}
+
+/**
+ * Set how the note on the cursor's string slides out (null: no slide). A shift or
+ * legato slide goes to the next note on the string: with none there AlphaTab draws
+ * none (like a hammer-on), so it may be set before that note is typed.
+ */
+export function setSlide(score: EditScore, cursor: Cursor, slide: SlideOut | null): OpResult {
+  if (slide !== null && !SLIDE_OUTS.includes(slide)) return fail(score, cursor, `Unknown slide "${slide}".`);
+  const c = clampCursor(score, cursor);
+  const note = noteAt(score, c);
+  if (!note) return fail(score, cursor, NO_NOTE);
+  if ((note.slide ?? null) === slide) return ok(score, c);
+  return ok(withNote(score, c, (n) => {
+    const { slide: _old, ...rest } = n;
+    return slide ? { ...rest, slide } : rest;
+  }), c);
+}
+
+/** Set how the note on the cursor's string slides in (null: no slide in). */
+export function setSlideIn(score: EditScore, cursor: Cursor, slideIn: SlideIn | null): OpResult {
+  if (slideIn !== null && !SLIDE_INS.includes(slideIn)) return fail(score, cursor, `Unknown slide "${slideIn}".`);
+  const c = clampCursor(score, cursor);
+  const note = noteAt(score, c);
+  if (!note) return fail(score, cursor, NO_NOTE);
+  if ((note.slideIn ?? null) === slideIn) return ok(score, c);
+  return ok(withNote(score, c, (n) => {
+    const { slideIn: _old, ...rest } = n;
+    return slideIn ? { ...rest, slideIn } : rest;
+  }), c);
+}
+
+// ─── grace notes ───────────────────────────────────────────────────────────
+
+/** The length a new grace note gets (the common one in Guitar Pro files). */
+export const GRACE_DUR: Duration = 8;
+
+/**
+ * Put a grace note with `fret` on the cursor's string, leading into the cursor's beat.
+ * A beat with no grace gets one (an eighth, before the beat); a beat with one grace
+ * beat gets the note set in it (its other notes stay). A file's run of several grace
+ * beats is left as it is: remove it first. Graces lead into notes, so a rest refuses.
+ */
+export function setGrace(score: EditScore, cursor: Cursor, fret: number): OpResult {
+  if (!Number.isInteger(fret) || fret < 0 || fret > MAX_FRET) {
+    return fail(score, cursor, `Frets go from 0 to ${MAX_FRET}.`);
+  }
+  const c = clampCursor(score, cursor);
+  const beat = beatAt(score, c);
+  if (!beat || beat.rest) return fail(score, cursor, 'A grace note leads into a note: put a note on this beat first.');
+  const graces = beat.graces ?? [];
+  if (graces.length > 1) {
+    return fail(score, cursor, `This beat has ${graces.length} grace notes in a row: remove them first.`);
+  }
+  const g: GraceBeat = graces[0] ?? { dur: GRACE_DUR, dots: 0, tuplet: 0, rest: false, notes: [] };
+  const notes = [...g.notes.filter((n) => n.string !== c.string), { string: c.string, fret }]
+    .sort((a, z) => a.string - z.string);
+  const next = withBar(score, c.track, c.bar, (bar) => ({
+    ...bar,
+    beats: bar.beats.map((b, i) => (i === c.beat ? { ...b, graces: [{ ...g, rest: false, notes }] } : b)),
+  }));
+  return ok(next, c);
+}
+
+/** Remove every grace note leading into the cursor's beat. */
+export function clearGraces(score: EditScore, cursor: Cursor): OpResult {
+  const c = clampCursor(score, cursor);
+  const beat = beatAt(score, c);
+  if (!beat?.graces) return ok(score, c);
+  const next = withBar(score, c.track, c.bar, (bar) => ({
+    ...bar,
+    beats: bar.beats.map((b, i) => {
+      if (i !== c.beat) return b;
+      const { graces: _g, ...rest } = b;
+      return rest;
+    }),
+  }));
+  return ok(next, c);
+}
+
 // ─── chord names ───────────────────────────────────────────────────────────
 
 /**
@@ -222,8 +330,8 @@ export function setChord(score: EditScore, cursor: Cursor, text: string): OpResu
 
 // ─── lengths ───────────────────────────────────────────────────────────────
 
-/** A rest an op may use up as free time: a rest with a chord name over it is content, like a note. */
-const padding = (b: EditBeat): boolean => b.rest && !b.chord;
+/** A rest an op may use up as free time (model.isPadding: the one rule every op shares). */
+const padding = isPadding;
 
 /**
  * Give beat `index` of `bar` a new length, keeping the bar within its meter.

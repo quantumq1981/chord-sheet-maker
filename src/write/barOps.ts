@@ -9,6 +9,7 @@ import {
   barCapacity,
   beatTicks,
   exactRests,
+  isPadding,
   MAX_ENDING,
   MAX_FRET,
   MAX_REPEAT,
@@ -67,7 +68,7 @@ export function setMeter(score: EditScore, cursor: Cursor, ts: TimeSig): OpResul
   const refit = (beats: EditBar['beats'], bi: number): EditBar['beats'] | string => {
     const kept = [...beats];
     let total = kept.reduce((t, b) => t + beatTicks(b), 0);
-    while (total > cap && kept.length && kept[kept.length - 1].rest && !kept[kept.length - 1].chord) {
+    while (total > cap && kept.length && isPadding(kept[kept.length - 1])) {
       total -= beatTicks(kept.pop()!);
     }
     if (total > cap) return `Bar ${bi + 1} has more than ${ts.num}/${ts.den} in it: delete or shorten a beat first.`;

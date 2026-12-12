@@ -25,6 +25,46 @@ export interface EditNote {
    * a fixed point). Toggled with ops.toggleTechnique.
    */
   fx?: Technique[];
+  /** A bend: its kind and its curve, exactly as read or set (bend.ts). */
+  bend?: Bend;
+  /** How the note slides out of / into itself. */
+  slide?: SlideOut;
+  slideIn?: SlideIn;
+}
+
+/**
+ * Bend kinds, by their AlphaTex names. AlphaTab draws each differently ('custom' is
+ * a curve it has no name for: most 5-point curves in GP3–5 files read as custom).
+ */
+export const BEND_KINDS = ['custom', 'bend', 'release', 'bendrelease', 'hold', 'prebend', 'prebendbend', 'prebendrelease'] as const;
+export type BendKind = (typeof BEND_KINDS)[number];
+
+/** One point of a bend curve: `at` 0–60 across the note, `q` in quarter tones (4 = a whole step). */
+export interface BendPoint {
+  at: number;
+  q: number;
+}
+
+export interface Bend {
+  kind: BendKind;
+  /** At least two points, `at` never going down. */
+  points: BendPoint[];
+}
+
+/** Slides out of a note, by their AlphaTex names (shift and legato need a next note on the string). */
+export const SLIDE_OUTS = ['ss', 'sl', 'sou', 'sod', 'psd', 'psu'] as const;
+export type SlideOut = (typeof SLIDE_OUTS)[number];
+/** Slides into a note: from below, from above. */
+export const SLIDE_INS = ['sib', 'sia'] as const;
+export type SlideIn = (typeof SLIDE_INS)[number];
+
+/**
+ * A grace beat: an ornament with no time of its own in the bar, played before (or,
+ * `onBeat`, on) the beat that holds it. It is a beat in every other way (notes with
+ * techniques, a length that sets how fast it is, dots, tuplets, a chord name).
+ */
+export interface GraceBeat extends Omit<EditBeat, 'graces'> {
+  onBeat?: true;
 }
 
 /** Note techniques the model holds; the order is the order they are written in. */
@@ -45,6 +85,20 @@ export interface EditBeat {
    * written; a typed one is stored in the family spelling (ops.setChord).
    */
   chord?: string;
+  /**
+   * Grace beats that lead into this beat, in playing order. They take no time in the
+   * bar (bar sums never count them), and a rest never has any (ops keep it so).
+   */
+  graces?: GraceBeat[];
+}
+
+/**
+ * A rest an op may use up as free time. A rest with a chord name over it is content,
+ * like a note — and so is anything else a later phase hangs on a beat: add it HERE,
+ * not in each op (ops.resizeBeat, ops.insertBeat and barOps.setMeter all ask this).
+ */
+export function isPadding(b: EditBeat): boolean {
+  return b.rest && !b.chord && !b.graces?.length;
 }
 
 export interface TimeSig {

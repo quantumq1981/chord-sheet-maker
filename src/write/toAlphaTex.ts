@@ -8,7 +8,8 @@
 // left empty there (AlphaTab reads it as an empty beat and draws nothing).
 
 import * as alphaTab from '@coderline/alphatab';
-import { midiName, sameKey, type EditBar, type EditBeat, type EditNote, type EditScore, type EditTrack, type KeySig } from './model';
+import { gpBendPoints } from './bend';
+import { midiName, sameKey, type EditBar, type EditBeat, type EditNote, type EditScore, type EditTrack, type GraceBeat, type KeySig } from './model';
 
 const q = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
@@ -49,10 +50,19 @@ function noteTex(track: EditTrack, n: EditNote): string {
   if (n.dead) props.push('x');
   if (n.tie) props.push('t');
   for (const f of n.fx ?? []) props.push(f);
+  if (n.slideIn) props.push(n.slideIn);
+  if (n.slide) props.push(n.slide);
+  if (n.bend) props.push(`be ${n.bend.kind} (${n.bend.points.map((p) => `${p.at} ${p.q}`).join(' ')})`);
   return `${fret}.${str}${props.length ? `{${props.join(' ')}}` : ''}`;
 }
 
+/** A beat, with the grace beats that lead into it written first (`gr` before it, `gr ob` on it). */
 function beatTex(track: EditTrack, b: EditBeat): string {
+  const graces = (b.graces ?? []).map((g) => oneBeatTex(track, g, g.onBeat ? 'gr ob' : 'gr'));
+  return [...graces, oneBeatTex(track, b)].join(' ');
+}
+
+function oneBeatTex(track: EditTrack, b: Omit<EditBeat, 'graces'>, grace?: string): string {
   let head: string;
   if (b.rest || b.notes.length === 0) head = 'r';
   else if (b.notes.length === 1) head = noteTex(track, b.notes[0]);
@@ -62,6 +72,7 @@ function beatTex(track: EditTrack, b: EditBeat): string {
   else if (b.dots === 2) props.push('dd');
   if (b.tuplet > 1) props.push(b.tupletDen ? `tu (${b.tuplet} ${b.tupletDen})` : `tu ${b.tuplet}`);
   if (b.chord) props.push(`ch ${q(b.chord)}`);
+  if (grace) props.push(grace);
   return `${head}.${b.dur}${props.length ? `{${props.join(' ')}}` : ''}`;
 }
 
@@ -111,9 +122,33 @@ export function editToAlphaTabScore(score: EditScore): alphaTab.model.Score {
   return alphaTexToScore(toAlphaTex(score));
 }
 
-/** Guitar Pro 7/8 bytes of the edited score. */
+/**
+ * The score with every bend in the shape GP7 can hold (bend.gpBendPoints): without
+ * this AlphaTab's GP7 exporter writes nothing for a curve of more than 4 points.
+ */
+export function gpForm(score: EditScore): EditScore {
+  const note = (n: EditNote): EditNote => (n.bend ? { ...n, bend: { ...n.bend, points: gpBendPoints(n.bend.points) } } : n);
+  const beat = <B extends Omit<EditBeat, 'graces'> & { graces?: GraceBeat[] }>(b: B): B => ({
+    ...b,
+    notes: b.notes.map(note),
+    ...(b.graces ? { graces: b.graces.map((g) => beat(g)) } : {}),
+  });
+  return {
+    ...score,
+    tracks: score.tracks.map((t) => ({
+      ...t,
+      bars: t.bars.map((bar) => ({
+        ...bar,
+        beats: bar.beats.map((b) => beat(b)),
+        ...(bar.voice2 ? { voice2: bar.voice2.map((b) => beat(b)) } : {}),
+      })),
+    })),
+  };
+}
+
+/** Guitar Pro 7/8 bytes of the edited score (bends in the shape GP7 holds: gpForm). */
 export function editToGpBytes(score: EditScore): Uint8Array {
-  return new alphaTab.exporter.Gp7Exporter().export(editToAlphaTabScore(score), new alphaTab.Settings());
+  return new alphaTab.exporter.Gp7Exporter().export(editToAlphaTabScore(gpForm(score)), new alphaTab.Settings());
 }
 
 export { midiName };
