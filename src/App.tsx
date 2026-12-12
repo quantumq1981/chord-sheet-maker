@@ -89,7 +89,8 @@ import WritePlace, { type WriteSeed } from './write/WritePlace';
 import { claimPlayback, releasePlayback } from './shell/audioSession';
 import { droppedSummary, fromAlphaTab } from './write/fromAlphaTab';
 import { editToGpBytes } from './write/toAlphaTex';
-import { midiImportSummary, midiToEditScore } from './write/midiFile';
+import { midiImportSummary, midiToEditScore, planMidi, type MidiPartChoice, type MidiPlan } from './write/midiFile';
+import MidiImportSheet from './write/MidiImportSheet';
 import { EDIT_HANDOFF_KEY, EDIT_HANDOFF_PARAM, editSeed, parseEditEnvelope, senderName } from './shell/editHandoff';
 import type { EditScore } from './write/model';
 import { buildShareGroups, type ShareRowId } from './shell/shareModel';
@@ -673,6 +674,8 @@ export default function App() {
   // ── Shell: places, Share sheet, Chart settings, playback ──
   const [placeChoice, setPlaceChoice] = useState<PlaceId>('chart');
   const [writeSeed, setWriteSeed] = useState<WriteSeed | null>(null);
+  // Open MIDI as tab: the file waits here while its parts and tunings are chosen.
+  const [midiPick, setMidiPick] = useState<{ plan: MidiPlan; bytes: Uint8Array; stem: string } | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const alphaTabApiRef = useRef<alphaTabNS.AlphaTabApi | null>(null);
@@ -959,15 +962,9 @@ export default function App() {
       const detected = sniffFormatFromBytes(bytes, file.name);
 
       if (isMidiFormat(detected)) {
-        // ── MIDI path (W3): read as tab, then shown like any Guitar Pro file ──
+        // ── MIDI path (W3): choose parts and tunings first (MidiImportSheet → openMidi) ──
         const stem = getBaseFilename(file.name) || 'Untitled';
-        const { score, report } = midiToEditScore(bytes, { title: stem });
-        const gp = editToGpBytes(score);
-        const copy = new Uint8Array(gp.byteLength);
-        copy.set(gp);
-        await loadFile(new File([copy.buffer], `${stem}.gp`, { type: 'application/octet-stream' }));
-        setDetectedFormatLabel('MIDI (read as tab)');
-        setExportFeedback({ type: 'success', message: midiImportSummary(report) });
+        setMidiPick({ plan: planMidi(bytes, { title: stem }), bytes, stem });
         return;
       }
 
@@ -2147,6 +2144,24 @@ else{window.addEventListener('load',go,{once:true});}
     }
   }, [loadFile, showExportError]);
 
+  // Open MIDI as tab: the chosen parts → tab → Guitar Pro bytes → loaded like any .gp.
+  const openMidi = useCallback(async (choices: MidiPartChoice[]) => {
+    const pick = midiPick;
+    if (!pick) return;
+    setMidiPick(null);
+    try {
+      const { score, report } = midiToEditScore(pick.bytes, { title: pick.stem, parts: choices });
+      const gp = editToGpBytes(score);
+      const copy = new Uint8Array(gp.byteLength);
+      copy.set(gp);
+      await loadFile(new File([copy.buffer], `${pick.stem}.gp`, { type: 'application/octet-stream' }));
+      setDetectedFormatLabel('MIDI (read as tab)');
+      setExportFeedback({ type: 'success', message: midiImportSummary(report) });
+    } catch (e) {
+      showExportError(e instanceof Error ? e.message : String(e));
+    }
+  }, [midiPick, loadFile, showExportError]);
+
   // ── csm:edit:v1 (W3 part 3): a score or tab sent here to edit, opened with ?import=edit ──
   // Read and cleared once (a ref, so React's double effect run in dev can't read it twice).
   const editHandoffRead = useRef(false);
@@ -2656,6 +2671,7 @@ else{window.addEventListener('load',go,{once:true});}
         onRow={(id) => void runShare(id)}
       />
 
+      <MidiImportSheet plan={midiPick?.plan ?? null} onCancel={() => setMidiPick(null)} onOpen={(c) => { void openMidi(c); }} />
       <Sheet open={settingsOpen} title="Chart settings" placement="side" onClose={() => setSettingsOpen(false)}>
         {settingsGroups.map((g) => {
           let body: React.ReactNode = null;

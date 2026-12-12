@@ -13,7 +13,7 @@
 //     (counted). Drums (channel 10) have no strings and are left out (counted).
 // Every loss is counted in the report and named in the toast, never silent.
 
-import { fingerSequence } from './fingering';
+import { fingerSequence, playable } from './fingering';
 import {
   barCapacity,
   barTicks,
@@ -220,6 +220,122 @@ export function tuningForPart(part: MidiPart): { name: string; tuning: number[] 
   return best;
 }
 
+// ─── the import plan: which parts, in which tuning ─────────────────────────
+
+/** One pitched part as the picker shows it. */
+export interface MidiPartInfo {
+  /** Index in midiParts order (what a MidiPartChoice names). */
+  index: number;
+  name: string;
+  program?: number;
+  notes: number;
+  lowest: number;
+  highest: number;
+  /** Distinct pitches with how often each sounds (for out-of-range counts per tuning). */
+  pitches: [midi: number, count: number][];
+  /** The tuning the import picks by itself (tuningForPart). */
+  tuning: number[];
+}
+
+export interface MidiPlan {
+  /** The title the import would give the score. */
+  title: string;
+  parts: MidiPartInfo[];
+  /** Drum parts (channel 10), never imported. */
+  drumParts: number;
+}
+
+/** A part to import, its tuning and capo (frets are counted from the capo). */
+export interface MidiPartChoice {
+  part: number;
+  tuning: number[];
+  capo?: number;
+}
+
+const MIN_STRINGS = 4;
+const MAX_STRINGS = 8;
+/** Highest capo fret the picker offers and the import accepts. */
+export const MAX_MIDI_CAPO = 12;
+
+/** What the picker shows before anything is imported. Throws as midiToEditScore does when there is nothing to read. */
+export function planMidi(bytes: Uint8Array, opts: { title?: string } = {}): MidiPlan {
+  const smf = parseSmf(bytes);
+  const { parts, drumParts } = midiParts(smf);
+  if (!parts.length) throw new Error(noPartsMessage(drumParts));
+  const conductor = smf.format === 1 ? smf.tracks[0]?.name : '';
+  return {
+    title: opts.title || conductor || 'Untitled',
+    drumParts,
+    parts: parts.map((p, index) => {
+      const counts = new Map<number, number>();
+      for (const n of p.notes) counts.set(n.midi, (counts.get(n.midi) ?? 0) + 1);
+      const pitches = [...counts.entries()].sort((a, b) => a[0] - b[0]);
+      return {
+        index,
+        name: p.name,
+        ...(p.program !== undefined ? { program: p.program } : {}),
+        notes: p.notes.length,
+        lowest: pitches[0][0],
+        highest: pitches[pitches.length - 1][0],
+        pitches,
+        tuning: [...tuningForPart(p).tuning],
+      };
+    }),
+  };
+}
+
+/** Notes of the part no string of `tuning` (with `capo`) can play: they would be left out. */
+export function partMisses(part: Pick<MidiPartInfo, 'pitches'>, tuning: number[], capo = 0): number {
+  let n = 0;
+  for (const [midi, count] of part.pitches) if (!playable(midi, tuning, capo)) n += count;
+  return n;
+}
+
+/** What the import does when nobody chooses: the first MAX_MIDI_PARTS parts, each in its own tuning, no capo. */
+export function defaultChoices(plan: MidiPlan): MidiPartChoice[] {
+  return plan.parts.slice(0, MAX_MIDI_PARTS).map((p) => ({ part: p.index, tuning: [...p.tuning], capo: 0 }));
+}
+
+/** "Guitar" or "Bass", from the strings (the track name when the file gives none). */
+export function instrumentFor(tuning: number[]): 'Guitar' | 'Bass' {
+  return tuning.length <= 5 && tuning[0] < 34 ? 'Bass' : 'Guitar';
+}
+
+const GM_FAMILIES = [
+  'Piano', 'Chromatic percussion', 'Organ', 'Guitar', 'Bass', 'Strings', 'Ensemble', 'Brass',
+  'Reed', 'Pipe', 'Synth lead', 'Synth pad', 'Synth effects', 'Ethnic', 'Percussive', 'Sound effects',
+];
+
+/** The General MIDI instrument family of a program (0-based), e.g. 25 → "Guitar"; undefined when unknown. */
+export function gmFamily(program: number | undefined): string | undefined {
+  if (program === undefined || !Number.isInteger(program) || program < 0 || program > 127) return undefined;
+  return GM_FAMILIES[program >> 3];
+}
+
+function noPartsMessage(drumParts: number): string {
+  return drumParts ? 'This MIDI file has only drums: there are no strings to write tab for.' : 'This MIDI file has no notes.';
+}
+
+/** A choice list the import can run, or the reason it can't (a programming error: the picker never sends these). */
+function checkChoices(choices: MidiPartChoice[], partCount: number): string | null {
+  if (!choices.length) return 'Choose at least one part to open.';
+  if (choices.length > MAX_MIDI_PARTS) return `At most ${MAX_MIDI_PARTS} parts can be opened at once.`;
+  const seen = new Set<number>();
+  for (const c of choices) {
+    if (!Number.isInteger(c.part) || c.part < 0 || c.part >= partCount) return `There is no part ${c.part + 1} in this file.`;
+    if (seen.has(c.part)) return `Part ${c.part + 1} is chosen twice.`;
+    seen.add(c.part);
+    const t = c.tuning;
+    if (!Array.isArray(t) || t.length < MIN_STRINGS || t.length > MAX_STRINGS
+      || t.some((m, i) => !Number.isInteger(m) || m < 0 || m > 127 || (i > 0 && m < t[i - 1]))) {
+      return `Part ${c.part + 1} needs a tuning of ${MIN_STRINGS} to ${MAX_STRINGS} strings, low to high.`;
+    }
+    const capo = c.capo ?? 0;
+    if (!Number.isInteger(capo) || capo < 0 || capo > MAX_MIDI_CAPO) return `The capo goes on fret 0 to ${MAX_MIDI_CAPO}.`;
+  }
+  return null;
+}
+
 // ─── rhythm ───────────────────────────────────────────────────────────────
 
 const STRAIGHT = TICKS_PER_QUARTER / 4; // a 16th
@@ -351,6 +467,8 @@ export interface MidiImportReport {
   parts: number;
   /** Drum parts left out (no strings). */
   drumParts: number;
+  /** Pitched parts past MAX_MIDI_PARTS left out when nobody chose the parts. */
+  partsOver: number;
   /** Notes no string of the chosen tuning could play. */
   outOfRange: number;
   /** Notes cut short because the next chord started while they sounded (one voice per part). */
@@ -376,13 +494,18 @@ const toModel = (tick: number, ppq: number) => Math.round((tick * TICKS_PER_QUAR
  * A MIDI file as a Write score: one tab track per pitched part (up to MAX_MIDI_PARTS),
  * bars from the file's meter, its key and tempo, markers as sections.
  */
-export function midiToEditScore(bytes: Uint8Array, opts: { title?: string } = {}): MidiImportResult {
+export function midiToEditScore(
+  bytes: Uint8Array,
+  opts: { title?: string; parts?: MidiPartChoice[] } = {},
+): MidiImportResult {
   const smf = parseSmf(bytes);
   const { parts: allParts, drumParts } = midiParts(smf);
-  const parts = allParts.slice(0, MAX_MIDI_PARTS);
-  if (!parts.length) {
-    throw new Error(drumParts ? 'This MIDI file has only drums: there are no strings to write tab for.' : 'This MIDI file has no notes.');
-  }
+  if (!allParts.length) throw new Error(noPartsMessage(drumParts));
+  const choices = opts.parts ?? allParts.slice(0, MAX_MIDI_PARTS).map((p, i) => ({ part: i, tuning: tuningForPart(p).tuning, capo: 0 }));
+  const bad = checkChoices(choices, allParts.length);
+  if (bad) throw new Error(bad);
+  const parts = choices.map((c) => allParts[c.part]);
+  const partsOver = opts.parts ? 0 : allParts.length - parts.length;
   const ppq = smf.ppq;
   const lastEnd = Math.max(1, ...parts.flatMap((pt) => pt.notes.map((n) => toModel(n.end, ppq))));
 
@@ -402,14 +525,15 @@ export function midiToEditScore(bytes: Uint8Array, opts: { title?: string } = {}
 
   const onsets = parts.flatMap((pt) => pt.notes.map((n) => toModel(n.tick, ppq)));
   const grids = buildGrids(barStarts, onsets);
-  const report: MidiImportReport = { parts: parts.length, drumParts, outOfRange: 0, cut: 0, moved: 0, tempoMidBar: 0, notes: 0 };
+  const report: MidiImportReport = { parts: parts.length, drumParts, partsOver, outOfRange: 0, cut: 0, moved: 0, tempoMidBar: 0, notes: 0 };
 
-  const tracks: EditTrack[] = parts.map((part) => {
-    const { name: kind, tuning } = tuningForPart(part);
+  const tracks: EditTrack[] = parts.map((part, i) => {
+    const { tuning } = choices[i];
+    const capo = choices[i].capo ?? 0;
     const notes = part.notes.map((n) => ({ start: toModel(n.tick, ppq), end: toModel(n.end, ppq), midi: n.midi }));
-    const bars = notesToBars(notes, grids, tuning, 0, report);
-    const name = part.name && !/^Track \d+$/.test(part.name) ? part.name : kind;
-    return { name, tuning: [...tuning], capo: 0, bars };
+    const bars = notesToBars(notes, grids, tuning, capo, report);
+    const name = part.name && !/^Track \d+$/.test(part.name) ? part.name : instrumentFor(tuning);
+    return { name, tuning: [...tuning], capo, bars };
   });
 
   // Score-wide marks on every track's bars: key, tempo changes, markers as sections.
@@ -546,6 +670,7 @@ export function midiImportSummary(r: MidiImportReport): string {
   const parts = [`Read ${r.parts} part${r.parts === 1 ? '' : 's'} from MIDI as tab`];
   const left: string[] = [];
   if (r.drumParts) left.push(`${r.drumParts} drum part${r.drumParts === 1 ? '' : 's'} (no strings)`);
+  if (r.partsOver) left.push(`${r.partsOver} more part${r.partsOver === 1 ? '' : 's'} (${MAX_MIDI_PARTS} are read at most)`);
   if (r.outOfRange) left.push(`${r.outOfRange} note${r.outOfRange === 1 ? '' : 's'} out of the instrument's range`);
   if (r.cut) left.push(`${r.cut} held note${r.cut === 1 ? '' : 's'} cut where the next chord starts`);
   if (r.tempoMidBar) left.push(`${r.tempoMidBar} tempo change${r.tempoMidBar === 1 ? '' : 's'} inside a bar`);

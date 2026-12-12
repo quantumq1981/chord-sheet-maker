@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-12 (W3 part 3)
+Last updated: 2026-12-12 (W3 follow-up: MIDI part + tuning picker)
 
 ---
 
@@ -24,7 +24,7 @@ The family is **recognize → write → finish** (was "normalize" until 2026-12-
 - **Shared design rules — `docs/FAMILY-DESIGN.md`** (the same file in all three repos; change all three together). One name per thing (Open · Chart · Listen/Write/Perform · Library, Share, Chart settings, chord sheet, toasts), two themes with one brand orange (Desk `#b8350f` / Stage `#ff6b35`), Share-sheet order, the cross-repo order of work and a checklist for every UI change. Family design canvas: https://claude.ai/artifact/V6cspD2hdxLg4nRr7UEy3Q (private). **Before any UI work in this repo, read it and check the change against the other two apps.**
 
 **This repo is the family's score & tab editor (the "write" stage).** Design canvas:
-https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in (part 1 ✅ MIDI file import, Web MIDI step entry; part 2 ✅ live take; part 3 ✅ `csm:edit:v1` Edit in Chord Sheet Maker from TTP and Pro)
+https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in (part 1 ✅ MIDI file import, Web MIDI step entry; part 2 ✅ live take; part 3 ✅ `csm:edit:v1` Edit in Chord Sheet Maker from TTP and Pro; follow-up ✅ MIDI part + tuning picker)
 (`docs/FAMILY-DESIGN.md` §5). **Session handoff (state, gotchas, open items, how to verify):
 `docs/SESSION-HANDOFF-AND-INTEGRATION.md` → "Start here".**
 
@@ -208,7 +208,7 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   dot also set the step length; leaving Write disconnects. App success toasts now go after 8 s (errors stay).
 - Checked in Chromium at 390 / 820 / 1366 (fake Web MIDI: chord + notes → cursor on beat 4, out-of-range refused;
   Peg as MIDI → 8 parts, 1 drum part left out, tempo 117; no overflow, no console errors; no button without Web MIDI).
-- **Not yet:** a part picker / tuning choice on MIDI import, MIDI-keyboard rests (a pedal or a key).
+- **Not yet:** MIDI-keyboard rests (a pedal or a key). (Part + tuning picker: done, see "W3 follow-up".)
 
 ## ▶ Phase W3 part 2 — live take from a MIDI keyboard (2026-12-12)
 
@@ -258,6 +258,28 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
 - Checked across apps on one origin (the real Pro page sending through its picker; a real TTP envelope for Blue Sky,
   165 bars) at 390 and 1366: lands in Write, toast names the sender, key cleared, Done → Chart; a bad envelope shows an
   error. FAMILY-DESIGN §5 W2b and W3 rows marked done in all three repos.
+
+## ▶ W3 follow-up — Open MIDI as tab: part + tuning picker (2026-12-12)
+
+- **Why before, not after:** MIDI has no strings; the import fingers each part on a tuning. Changing the tuning later in
+  Write keeps the frets (pitches move), so the tuning and capo are chosen BEFORE the notes are fingered.
+- **Pure (`midiFile.ts`, `midiPicker.test.ts` 14 tests, 7 mutations all caught):** `planMidi(bytes, {title})` →
+  `{title, parts: MidiPartInfo[] (index, name, program, notes, lowest, highest, pitches [midi,count][], tuning), drumParts}`
+  (throws like the import when there is nothing to tab); `partMisses(part, tuning, capo)` = notes no string reaches —
+  **the same count the import reports** (tested equal); `defaultChoices(plan)` = what the import does unchosen;
+  `midiToEditScore(bytes, {title, parts?: MidiPartChoice[]})` — `{part, tuning (4–8 strings, low→high), capo 0–12}`,
+  chosen parts only, in the chosen order, bars to the end of the CHOSEN parts; bad choices throw a sentence.
+  Track name = the file's, else `instrumentFor(tuning)` (Bass / Guitar). `gmFamily(program)` names the GM family.
+  `report.partsOver`: parts past 16 left out when nobody chose (was silent) — named in the toast.
+- **UI `write/MidiImportSheet.tsx`** ("Open MIDI as tab", family `Sheet`, side placement): one card per part —
+  checkbox, GM family · notes · range, Tuning (every `TUNINGS` preset, so a part can be read as bass), Capo, and a
+  live "Every note fits" / "N notes out of range: left out"; All / None (First 16); Open N parts as tab is disabled
+  with none or > 16; Cancel loads nothing. App: Open's MIDI branch → `planMidi` → `midiPick` state → `openMidi`.
+  `csm:edit:v1` MIDI envelopes keep the defaults (no picker; Write's Bar and track sheet is there after).
+- Test helper `src/write/__tests__/smfFixture.ts` (SMF writer, shared by midiIn/midiPicker tests).
+- Checked in Chromium at 390 / 820 / 1366 (Peg as MIDI: 8 parts listed with families, drums named, Cancel loads
+  nothing, bass tuning on a guitar part → "3 notes out of range", one part in Drop D + capo 2 → toast "Read 1 part",
+  Write's Bar and track sheet shows Drop D and capo 2; no overflow, no console errors).
 
 ## ▶ Family chord grammar — third copy (2026-12-02)
 

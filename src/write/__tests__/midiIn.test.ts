@@ -15,24 +15,8 @@ import { alphaTexToScore, editToGpBytes, toAlphaTex } from '../toAlphaTex';
 const GUITAR = [40, 45, 50, 55, 59, 64];
 const C0: Cursor = { track: 0, bar: 0, beat: 0, string: 0 };
 
-// ─── a tiny SMF writer for hand-made files ───
-const vlq = (v: number) => { const b = [v & 0x7f]; while ((v >>= 7)) b.unshift((v & 0x7f) | 0x80); return b; };
-type Ev = [number, number[]]; // [absolute tick, bytes]
-function track(events: Ev[]): number[] {
-  const sorted = [...events].sort((a, b) => a[0] - b[0]);
-  const body: number[] = [];
-  let t = 0;
-  for (const [tick, bytes] of sorted) { body.push(...vlq(tick - t), ...bytes); t = tick; }
-  body.push(0, 0xff, 0x2f, 0);
-  return [0x4d, 0x54, 0x72, 0x6b, (body.length >>> 24) & 255, (body.length >>> 16) & 255, (body.length >>> 8) & 255, body.length & 255, ...body];
-}
-function smf(tracks: Ev[][], ppq = 480, format = 1): Uint8Array {
-  return new Uint8Array([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, format, 0, tracks.length, (ppq >> 8) & 255, ppq & 255, ...tracks.flatMap(track)]);
-}
-const note = (tick: number, len: number, midi: number, ch = 0): Ev[] => [[tick, [0x90 | ch, midi, 90]], [tick + len, [0x80 | ch, midi, 0]]];
-const tempo = (tick: number, bpm: number): Ev => { const us = Math.round(60000000 / bpm); return [tick, [0xff, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255]]; };
-const meter = (tick: number, num: number, den: number): Ev => [tick, [0xff, 0x58, 4, num, Math.log2(den), 24, 8]];
-const name = (n: string): Ev => [0, [0xff, 0x03, n.length, ...[...n].map((c) => c.charCodeAt(0))]];
+import { meter, name, note, smf, tempo, type Ev } from './smfFixture';
+
 const pitchesOf = (s: EditScore, ti = 0) =>
   s.tracks[ti].bars.map((b) => b.beats.filter((x) => !x.rest).map((x) => x.notes.filter((n) => !n.tie).map((n) => noteMidi(s.tracks[ti], n)).sort((a, z) => a - z)));
 
