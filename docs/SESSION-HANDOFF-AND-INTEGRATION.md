@@ -1,6 +1,6 @@
 # Session Handoff — chord-sheet-maker
 
-## ▶ Start here (updated 2026-12-12, W3 part 3)
+## ▶ Start here (updated 2026-12-12, W3 follow-up: MIDI part + tuning picker)
 
 **Role now:** this repo is the family's **score & tab editor**, the *Write* stage of recognize → **write** → finish
 (Tab Translator Pro → Chord Sheet Maker → Chord Sheet Maker Pro). Rules shared by all three apps:
@@ -17,9 +17,10 @@
 | W2b part 3 | #260, #261 | Bends (exact curves + 6 presets), slides out and in, grace notes: read, kept, written, edited; other effects (harmonics, trills, tremolo, whammy, fades) counted by name |
 | W3 part 1 | #262 | MIDI in: `.mid` files open as tab (strings/frets chosen, rhythm quantised, losses counted in the toast); Web MIDI step entry in Write (Chrome/Edge/Firefox) |
 | W3 part 2 | #263 | Live take: Record from bar N (count-in, click), play, Stop → quantised and fingered with the MIDI-file code |
-| W3 part 3 | this branch (+ TTP, Pro on the same branch name) | `csm:edit:v1` "Edit in Chord Sheet Maker": contract, receiver (opens in Write), senders in Tab Translator Pro (its tab as AlphaTex) and Pro (a picked file) |
+| W3 part 3 | #264 (+ TTP #196, Pro #407) | `csm:edit:v1` "Edit in Chord Sheet Maker": contract, receiver (opens in Write), senders in Tab Translator Pro (its tab as AlphaTex) and Pro (a picked file) |
+| W3 follow-up | this branch | Open MIDI as tab: choose the parts, each part's tuning and capo before fingering; out-of-range counts live; parts past 16 now named |
 
-Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1", "Phase W2b part 2", "Phase W2b part 3"). Tests: 577 passing (`npm test`), `npm run build` clean.
+Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1", "Phase W2b part 2", "Phase W2b part 3"). Tests: 591 passing (`npm test`), `npm run build` clean.
 
 ### How Write works (one paragraph)
 AlphaTab has no editor, so `src/write/` keeps its **own model** (string 0 = lowest, tuning low → high, 960 ticks
@@ -86,18 +87,22 @@ whatever it can't hold yet; Done loads the edited score back into Chart as `<tit
    **Part 2 done 2026-12-12** (live take — CLAUDE.md "Phase W3 part 2"; device check: real keyboard + click latency).
    **Part 3 done 2026-12-12** (`csm:edit:v1` — CLAUDE.md "Phase W3 part 3"; FAMILY-DESIGN §5 updated in all three repos).
    Device check open: the round trip on the deployed Pages sites (same origin) from an iPhone/iPad.
-   Later: overdub (play the score along with a take); MIDI-import part/tuning choice; Pro sending its OWN chart
+   MIDI-import part/tuning picker done (CLAUDE.md "W3 follow-up").
+   Later: overdub (play the score along with a take); MIDI-keyboard rests; Pro sending its OWN chart
    (it has no tab — a slash-notation MusicXML would open in Chart only).
 4. Cleanup: dead setter-only state in `App.tsx` (`setChordProText`, `setCsmpnFakeBookText`, …) left from W1.
 
 ### How to verify a change
+W3 follow-up run: Open Peg as `.mid` → "Open MIDI as tab" lists 8 parts (+1 drum part left out) → None → tick
+one part, pick Bass standard ("3 notes out of range"), then Drop D + capo 2 → Open 1 part as tab → toast "Read 1 part";
+Write → Bar and track shows Drop D, capo 2. Cancel loads nothing.
 W3 part 3 run: serve this repo's `dist/` at `/chord-sheet-maker/` and Pro's root at `/chord-sheet-maker-pro/` on ONE
 origin (the handoff is same-origin localStorage); in Pro click **Edit a tab or score in Chord Sheet Maker ↗**, pick
 `src/Steely Dan - Peg.gp4` → Write opens, toast "From Chord Sheet Maker Pro: …"; for TTP, write an envelope built
 with its engine's `buildEditEnvelope` + `scoreToAlphaTex` and open `/chord-sheet-maker/?import=edit`.
 W3 part 2 run: Write → New tab · Guitar → MIDI keyboard → Record from bar 1 → after the count-in send note
 messages stamped `data-take-start + k·500` (the counter's attribute) → Stop → `4:64 4:65 4:67 4:69 | 2:72 r2`.
-W3 part 1 run: Open a `.mid` (e.g. AlphaTab's MIDI export of Peg) → toast "Read 8 parts…", Chart draws it;
+W3 part 1 run: Open a `.mid` (e.g. AlphaTab's MIDI export of Peg) → Open (picker defaults) → toast "Read 8 parts…", Chart draws it;
 Write → New tab · Guitar → MIDI keyboard (in Playwright: `addInitScript` replacing `navigator.requestMIDIAccess`
 with a fake input, then call its `onmidimessage`) → E chord, A3, C4 → cursor on beat 4; a note below E2 → refused.
 

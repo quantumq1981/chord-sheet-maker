@@ -2266,3 +2266,17 @@ details.share-group > summary,
 }
 @media (prefers-reduced-motion: reduce) { .write-key:active { transform: none; } }
 @media print { .write-pad, .write-bar, .write-cursor { display: none !important; } }
+
+/* Open MIDI as tab (W3 follow-up): one card per part. */
+.midi-pick__all { display: flex; gap: var(--space-2); }
+.midi-pick__all .btn-quiet { border: 1px solid var(--line); background: var(--surface); }
+.midi-pick__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.midi-pick__part { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); background: var(--surface); }
+.midi-pick__part--off { opacity: 0.7; }
+.midi-pick__name { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; min-height: 44px; overflow-wrap: anywhere; }
+.midi-pick__name input { width: 22px; height: 22px; flex: none; accent-color: var(--brand); }
+.midi-pick__part .setting-row select { max-width: 60%; }
+.midi-pick__fit { margin: 0; font-size: 14px; color: var(--text-muted); }
+.midi-pick__fit--warn { color: var(--error-text); }
+.midi-pick__actions { display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; position: sticky; bottom: 0; background: var(--chrome); padding-top: var(--space-2); }
+.midi-pick__actions .btn-quiet { border: 1px solid var(--line); background: var(--surface); }
