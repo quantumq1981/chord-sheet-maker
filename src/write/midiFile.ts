@@ -262,7 +262,7 @@ const nearest = (pts: number[], t: number) => {
  * The bars, and per beat a straight 16th or an eighth-triplet grid: triplets where
  * the onsets in that beat sit clearly closer to a triplet grid (at least two of them).
  */
-function buildGrids(barStarts: { tick: number; ts: TimeSig }[], onsets: number[]): BarGrid[] {
+export function buildGrids(barStarts: { tick: number; ts: TimeSig }[], onsets: number[]): BarGrid[] {
   const sorted = [...onsets].sort((a, b) => a - b);
   return barStarts.map(({ tick, ts }) => {
     const capacity = barCapacity(ts);
@@ -402,70 +402,12 @@ export function midiToEditScore(bytes: Uint8Array, opts: { title?: string } = {}
 
   const onsets = parts.flatMap((pt) => pt.notes.map((n) => toModel(n.tick, ppq)));
   const grids = buildGrids(barStarts, onsets);
-  const points = grids.flatMap(gridPoints);
-  const songEnd = grids[grids.length - 1].start + grids[grids.length - 1].capacity;
-
   const report: MidiImportReport = { parts: parts.length, drumParts, outOfRange: 0, cut: 0, moved: 0, tempoMidBar: 0, notes: 0 };
 
   const tracks: EditTrack[] = parts.map((part) => {
     const { name: kind, tuning } = tuningForPart(part);
-    // One voice: notes grouped by snapped start; a chord lasts to its longest note or the next chord.
-    const snapped = part.notes
-      .map((n) => {
-        const s0 = toModel(n.tick, ppq);
-        let s = nearest(points, s0);
-        // A note rounding onto the song's last bar line starts on the grid point before it instead.
-        if (s >= songEnd) s = [...points].reverse().find((x) => x < songEnd) ?? 0;
-        if (Math.abs(s - s0) > TICKS_PER_QUARTER / 8) report.moved++;
-        let e = nearest(points, toModel(n.end, ppq));
-        if (e <= s) e = after(points, s);
-        return { start: s, end: Math.min(e, songEnd), midi: n.midi };
-      })
-      .sort((a, b) => a.start - b.start || a.midi - b.midi);
-    report.notes += snapped.length;
-    const starts = [...new Set(snapped.map((n) => n.start))];
-    const segs: Segment[] = [];
-    let cursor = 0;
-    starts.forEach((s, i) => {
-      const next = starts[i + 1] ?? songEnd;
-      const here = snapped.filter((n) => n.start === s);
-      let end = Math.max(...here.map((n) => n.end));
-      if (end > next) { report.cut += here.filter((n) => n.end > next).length; end = next; }
-      if (s > cursor) segs.push({ start: cursor, end: s, midis: [] });
-      segs.push({ start: s, end, midis: [...new Set(here.map((n) => n.midi))] });
-      cursor = end;
-    });
-    if (cursor < songEnd) segs.push({ start: cursor, end: songEnd, midis: [] });
-
-    // Strings and frets for the whole part at once.
-    const fits = fingerSequence(segs.map((s) => s.midis), tuning, 0);
-    fits.forEach((f, i) => {
-      report.outOfRange += f.left.length;
-      if (f.notes.length === 0 && segs[i].midis.length) segs[i] = { ...segs[i], midis: [] };
-    });
-
-    // Bars: each segment split at bar lines, spelled into beats; a continued note is tied.
-    const bars: EditBar[] = grids.map((g) => ({ timeSig: { ...g.ts }, beats: [] }));
-    segs.forEach((seg, si) => {
-      const notes = fits[si].notes;
-      let first = true;
-      grids.forEach((g, bi) => {
-        const a = Math.max(seg.start, g.start);
-        const b = Math.min(seg.end, g.start + g.capacity);
-        if (a >= b) return;
-        for (const v of spellSpan(g, a - g.start, b - g.start)) {
-          const beat: EditBeat = { ...v, rest: notes.length === 0, notes: [] };
-          if (notes.length) beat.notes = notes.map((n): EditNote => (first ? { ...n } : { ...n, tie: true }));
-          bars[bi].beats.push(beat);
-          first = false;
-        }
-      });
-    });
-    for (const b of bars) {
-      if (!b.beats.length) b.beats = emptyBar(b.timeSig).beats;
-      const short = barCapacity(b.timeSig) - barTicks(b);
-      if (short > 0) b.beats.push(...(exactRests(short) ?? []));
-    }
+    const notes = part.notes.map((n) => ({ start: toModel(n.tick, ppq), end: toModel(n.end, ppq), midi: n.midi }));
+    const bars = notesToBars(notes, grids, tuning, 0, report);
     const name = part.name && !/^Track \d+$/.test(part.name) ? part.name : kind;
     return { name, tuning: [...tuning], capo: 0, bars };
   });
@@ -520,6 +462,83 @@ export function midiToEditScore(bytes: Uint8Array, opts: { title?: string } = {}
     score: { title: opts.title || conductor || 'Untitled', artist: '', tempo, tracks },
     report,
   };
+}
+
+/** What turning notes into bars counted (part of MidiImportReport). */
+export type BarsReport = Pick<MidiImportReport, 'outOfRange' | 'cut' | 'moved' | 'notes'>;
+
+/**
+ * Notes (model ticks from the first grid's start) → one voice of tab bars on `grids`:
+ * onsets and ends snapped to the grid, chords grouped by start, a note still sounding at
+ * the next chord cut there, strings and frets by Viterbi, values spelled per bar, notes
+ * over a beat or bar line tied, every bar filled exactly. Shared by MIDI files and live takes.
+ */
+export function notesToBars(
+  notes: { start: number; end: number; midi: number }[],
+  grids: BarGrid[],
+  tuning: number[],
+  capo: number,
+  report: BarsReport,
+): EditBar[] {
+  const points = grids.flatMap(gridPoints);
+  const songStart = grids[0].start;
+  const songEnd = grids[grids.length - 1].start + grids[grids.length - 1].capacity;
+  const snapped = notes
+    .map((n) => {
+      let s = nearest(points, n.start);
+      // A note rounding onto the last bar line starts on the grid point before it instead.
+      if (s >= songEnd) s = [...points].reverse().find((x) => x < songEnd) ?? songStart;
+      if (Math.abs(s - n.start) > TICKS_PER_QUARTER / 8) report.moved++;
+      let e = nearest(points, n.end);
+      if (e <= s) e = after(points, s);
+      return { start: s, end: Math.min(e, songEnd), midi: n.midi };
+    })
+    .sort((a, b) => a.start - b.start || a.midi - b.midi);
+  report.notes += snapped.length;
+  const starts = [...new Set(snapped.map((n) => n.start))];
+  const segs: Segment[] = [];
+  let cursor = songStart;
+  starts.forEach((s, i) => {
+    const next = starts[i + 1] ?? songEnd;
+    const here = snapped.filter((n) => n.start === s);
+    let end = Math.max(...here.map((n) => n.end));
+    if (end > next) { report.cut += here.filter((n) => n.end > next).length; end = next; }
+    if (s > cursor) segs.push({ start: cursor, end: s, midis: [] });
+    segs.push({ start: s, end, midis: [...new Set(here.map((n) => n.midi))] });
+    cursor = end;
+  });
+  if (cursor < songEnd) segs.push({ start: cursor, end: songEnd, midis: [] });
+
+  // Strings and frets for the whole part at once.
+  const fits = fingerSequence(segs.map((x) => x.midis), tuning, capo);
+  fits.forEach((f, i) => {
+    report.outOfRange += f.left.length;
+    if (f.notes.length === 0 && segs[i].midis.length) segs[i] = { ...segs[i], midis: [] };
+  });
+
+  // Bars: each segment split at bar lines, spelled into beats; a continued note is tied.
+  const bars: EditBar[] = grids.map((g) => ({ timeSig: { ...g.ts }, beats: [] }));
+  segs.forEach((seg, si) => {
+    const fitted = fits[si].notes;
+    let first = true;
+    grids.forEach((g, bi) => {
+      const a = Math.max(seg.start, g.start);
+      const b = Math.min(seg.end, g.start + g.capacity);
+      if (a >= b) return;
+      for (const v of spellSpan(g, a - g.start, b - g.start)) {
+        const beat: EditBeat = { ...v, rest: fitted.length === 0, notes: [] };
+        if (fitted.length) beat.notes = fitted.map((n): EditNote => (first ? { ...n } : { ...n, tie: true }));
+        bars[bi].beats.push(beat);
+        first = false;
+      }
+    });
+  });
+  for (const b of bars) {
+    if (!b.beats.length) b.beats = emptyBar(b.timeSig).beats;
+    const short = barCapacity(b.timeSig) - barTicks(b);
+    if (short > 0) b.beats.push(...(exactRests(short) ?? []));
+  }
+  return bars;
 }
 
 /** One line for the toast: what was read and what was left out. */

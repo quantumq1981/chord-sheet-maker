@@ -67,7 +67,7 @@ export function hasWebMidi(nav: unknown = typeof navigator === 'undefined' ? und
 interface MidiInputLike {
   name?: string | null;
   state?: string;
-  onmidimessage: ((e: { data: Uint8Array | null }) => void) | null;
+  onmidimessage: ((e: { data: Uint8Array | null; timeStamp?: number }) => void) | null;
 }
 interface MidiAccessLike {
   inputs: { forEach(cb: (input: MidiInputLike) => void): void };
@@ -87,15 +87,22 @@ export interface MidiConnection {
  */
 export async function connectMidiInput(handlers: {
   onChord: (midis: number[]) => void;
+  /** Every key down/up with its time (ms, performance.now()'s clock) — for a live take. */
+  onNote?: (e: { kind: 'on' | 'off'; midi: number; time: number }) => void;
   onHeld?: (midis: number[]) => void;
   onDevices?: (names: string[]) => void;
 }, nav: unknown = typeof navigator === 'undefined' ? undefined : navigator): Promise<MidiConnection> {
   if (!hasWebMidi(nav)) throw new Error('This browser has no Web MIDI. Use Chrome, Edge or Firefox on a computer; on iPhone and iPad use the keypad.');
   const access = (await (nav as { requestMIDIAccess: (o?: unknown) => Promise<MidiAccessLike> }).requestMIDIAccess({ sysex: false })) as MidiAccessLike;
   const collector = createChordCollector();
-  const listen = (e: { data: Uint8Array | null }) => {
+  const listen = (e: { data: Uint8Array | null; timeStamp?: number }) => {
     if (!e.data) return;
     const msg = readMidiMessage(e.data);
+    if (msg.kind !== 'other' && msg.channel !== 9) {
+      // Web MIDI stamps each message on performance.now()'s clock; fall back to now.
+      const time = typeof e.timeStamp === 'number' && e.timeStamp > 0 ? e.timeStamp : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      handlers.onNote?.({ kind: msg.kind, midi: msg.midi, time });
+    }
     const chord = collector.push(msg);
     if (msg.kind !== 'other') handlers.onHeld?.(collector.held());
     if (chord) handlers.onChord(chord);

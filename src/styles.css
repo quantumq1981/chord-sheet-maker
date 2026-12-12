@@ -2192,6 +2192,11 @@ details.share-group > summary,
 .write-pad__hint { margin: 0; font-size: 12px; color: var(--text-muted); }
 /* W3: MIDI keyboard on (step entry) */
 .write-midi--on { background: var(--brand-light); border-color: var(--brand-border); color: var(--brand-dark); }
+.write-take { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.write-take__rec, .write-take__stop { display: inline-flex; align-items: center; gap: 6px; }
+.write-take__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--brand); }
+.write-take__pos { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.write-take__click { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
 .write-pad__midi { margin: 0; font-size: 12px; color: var(--brand-dark); overflow-wrap: anywhere; }
 .write-strings { display: grid; grid-template-columns: repeat(auto-fit, minmax(36px, 1fr)); gap: 4px; }
 .write-digits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }

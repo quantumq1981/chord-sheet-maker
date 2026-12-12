@@ -312,6 +312,16 @@ describe('Web MIDI input', () => {
     expect(on(62)).toBeNull();
     expect(off(62)).toEqual([62]);
   });
+  test('every key down/up reaches onNote with the message\'s own time stamp (drums not)', async () => {
+    const input = { name: 'K', state: 'connected', onmidimessage: null as null | ((e: { data: Uint8Array | null; timeStamp?: number }) => void) };
+    const notes: { kind: string; midi: number; time: number }[] = [];
+    await connectMidiInput({ onChord: () => {}, onNote: (e) => notes.push(e) }, { requestMIDIAccess: async () => ({ inputs: new Map([['a', input]]), onstatechange: null }) });
+    input.onmidimessage!({ data: new Uint8Array([0x90, 64, 90]), timeStamp: 1234.5 });
+    input.onmidimessage!({ data: new Uint8Array([0x99, 36, 90]), timeStamp: 1240 });
+    input.onmidimessage!({ data: new Uint8Array([0x80, 64, 0]), timeStamp: 1500 });
+    input.onmidimessage!({ data: new Uint8Array([0xb0, 64, 127]), timeStamp: 1600 });
+    expect(notes).toEqual([{ kind: 'on', midi: 64, time: 1234.5 }, { kind: 'off', midi: 64, time: 1500 }]);
+  });
   test('drum channel ignored', () => {
     const c = createChordCollector();
     c.push({ kind: 'on', midi: 36, velocity: 90, channel: 9 });
