@@ -7,7 +7,7 @@
 
 import type { Cursor, EditScore } from '../write/model';
 import { loadSaved, save } from '../write/view';
-import { mergeBackup, newId, parseBackup, type Setlist, type SongRecord } from './model';
+import { isSetlist, isSongRecord, newId, parseBackup, type Setlist, type SongRecord } from './model';
 
 export interface LibraryBackend {
   load(): Promise<{ songs: SongRecord[]; setlists: Setlist[] }>;
@@ -15,7 +15,16 @@ export interface LibraryBackend {
   deleteSong(id: string): Promise<void>;
   putSetlist(l: Setlist): Promise<void>;
   deleteSetlist(id: string): Promise<void>;
-  replaceAll(songs: SongRecord[], setlists: Setlist[]): Promise<void>;
+}
+
+/** What a restore changed, so its Undo can put back exactly that (and nothing another tab or a later edit did). */
+export interface RestoreUndo {
+  /** The copies the restore replaced. */
+  songs: SongRecord[];
+  setlists: Setlist[];
+  /** Records the restore added. */
+  addedSongIds: string[];
+  addedSetlistIds: string[];
 }
 
 export interface LibraryState {
@@ -38,8 +47,9 @@ export interface LibraryStore {
   rename(id: string, title: string): Promise<void>;
   putSetlist(l: Setlist): Promise<void>;
   deleteSetlist(id: string): Promise<void>;
-  restore(text: string): Promise<{ added: number; updated: number } | { error: string }>;
-  replaceAll(s: { songs: SongRecord[]; setlists: Setlist[] }): Promise<void>;
+  /** Merge a backup in, record by record (the newer copy of each wins). */
+  restore(text: string): Promise<{ added: number; updated: number; undo: RestoreUndo } | { error: string }>;
+  undoRestore(u: RestoreUndo): Promise<void>;
 }
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -54,7 +64,6 @@ export function memoryBackend(): LibraryBackend {
     deleteSong: async (id) => { songs = songs.filter((s) => s.id !== id); },
     putSetlist: async (l) => { setlists = put(setlists, l); },
     deleteSetlist: async (id) => { setlists = setlists.filter((s) => s.id !== id); },
-    replaceAll: async (s, l) => { songs = clone(s); setlists = clone(l); },
   };
 }
 
@@ -101,14 +110,6 @@ export function idbBackend(name = 'csm-library'): LibraryBackend {
     deleteSong: (id) => tx(['songs'], 'readwrite', (t) => { t.objectStore('songs').delete(id); }),
     putSetlist: (l) => tx(['setlists'], 'readwrite', (t) => { t.objectStore('setlists').put(l); }),
     deleteSetlist: (id) => tx(['setlists'], 'readwrite', (t) => { t.objectStore('setlists').delete(id); }),
-    replaceAll: (songs, setlists) => tx(['songs', 'setlists'], 'readwrite', (t) => {
-      const s = t.objectStore('songs');
-      const l = t.objectStore('setlists');
-      s.clear();
-      l.clear();
-      for (const r of songs) s.put(r);
-      for (const x of setlists) l.put(x);
-    }),
   };
 }
 
@@ -143,8 +144,9 @@ export function createLibraryStore(backend: LibraryBackend, opts: { now?: () => 
       readyP ??= backend.load().then(
         (d) => {
           // A song saved before loading finished wins over its stored copy.
+          // Records that aren't songs or setlists (corrupt, or a newer version's) are left out.
           const mine = new Set(state.songs.map((s) => s.id));
-          set({ songs: [...d.songs.filter((s) => !mine.has(s.id)), ...state.songs], setlists: d.setlists, loaded: true });
+          set({ songs: [...d.songs.filter((s) => isSongRecord(s) && !mine.has(s.id)), ...state.songs], setlists: d.setlists.filter(isSetlist), loaded: true });
           return { available: state.available };
         },
         () => { set({ available: false, loaded: true }); return { available: false }; },
@@ -191,17 +193,55 @@ export function createLibraryStore(backend: LibraryBackend, opts: { now?: () => 
     async restore(text) {
       const parsed = parseBackup(text);
       if ('error' in parsed) return parsed;
-      const m = mergeBackup({ songs: state.songs, setlists: state.setlists }, parsed);
-      for (const s of parsed.songs) forgotten.delete(s.id);
-      set({ songs: m.songs, setlists: m.setlists });
-      await write(() => backend.replaceAll(m.songs, m.setlists));
-      return { added: m.added, updated: m.updated };
+      const undo: RestoreUndo = { songs: [], setlists: [], addedSongIds: [], addedSetlistIds: [] };
+      let added = 0;
+      let updated = 0;
+      for (const r of parsed.songs) {
+        const old = state.songs.find((s) => s.id === r.id);
+        if (old && !(r.updatedAt > old.updatedAt)) continue;
+        if (old) { undo.songs.push(old); updated++; } else { undo.addedSongIds.push(r.id); added++; }
+        forgotten.delete(r.id);
+        await putSong(r);
+      }
+      for (const l of parsed.setlists) {
+        const old = state.setlists.find((x) => x.id === l.id);
+        if (old && !(l.updatedAt > old.updatedAt)) continue;
+        if (old) undo.setlists.push(old); else undo.addedSetlistIds.push(l.id);
+        await putSetlist(l);
+      }
+      return { added, updated, undo };
     },
-    async replaceAll({ songs, setlists }) {
-      set({ songs, setlists });
-      await write(() => backend.replaceAll(songs, setlists));
+    async undoRestore(u) {
+      for (const id of u.addedSongIds) {
+        set({ songs: state.songs.filter((s) => s.id !== id) });
+        await write(() => backend.deleteSong(id));
+      }
+      for (const r of u.songs) await putSong(r);
+      for (const id of u.addedSetlistIds) {
+        set({ setlists: state.setlists.filter((l) => l.id !== id) });
+        await write(() => backend.deleteSetlist(id));
+      }
+      for (const l of u.setlists) await putSetlist(l);
     },
   };
+}
+
+/**
+ * Write reloads its work from `csm:write:v1`. When the song in that slot changes in the
+ * Library (renamed, or a newer copy restored), the slot takes the Library's copy, so
+ * opening Write doesn't save the old copy back over it. True when the slot was rewritten.
+ */
+export function syncWriteSlot(
+  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | undefined,
+  songs: SongRecord[],
+): boolean {
+  const slot = loadSaved(storage);
+  if (!slot?.id) return false;
+  const song = songs.find((s) => s.id === slot.id);
+  if (!song) return false;
+  if (JSON.stringify(song.score) === JSON.stringify(slot.score) && JSON.stringify(song.cursor) === JSON.stringify(slot.cursor)) return false;
+  save(storage, { v: 1, score: song.score, cursor: song.cursor, id: song.id });
+  return true;
 }
 
 /**

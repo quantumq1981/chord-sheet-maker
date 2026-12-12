@@ -130,14 +130,16 @@ export default function LibraryPlace({ store, openSongId, onOpenWrite, onOpenCha
     setToast({ text: `Backed up ${plural(snap.songs.length, 'song')} and ${plural(snap.setlists.length, 'setlist')}.` });
   };
   const restore = async (file: File) => {
-    const before = store.snapshot();
+    endToast(false); // a delete waiting on its toast is committed first
     const r = await store.restore(await file.text());
     if ('error' in r) { setToast({ text: r.error, error: true }); return; }
     setToast({
       text: `Restored: ${plural(r.added, 'new song')}, ${plural(r.updated, 'song')} updated.`,
-      undo: () => { void store.replaceAll({ songs: before.songs, setlists: before.setlists }); },
+      undo: () => { void store.undoRestore(r.undo); },
     });
   };
+  /** Leaving for Write or Chart: what waits on a toast is committed first, so the set and the song are current. */
+  const leave = (go: () => void) => { endToast(false); go(); };
 
   const list = openList ? state.setlists.find((l) => l.id === openList) ?? null : null;
   const listSongsHere = list ? setlistSongs(list, state.songs.filter((s) => !hidden.includes(s.id))) : [];
@@ -177,7 +179,7 @@ export default function LibraryPlace({ store, openSongId, onOpenWrite, onOpenCha
                       onKeyDown={(e) => { if (e.key === 'Enter') commitRename(); if (e.key === 'Escape') setRenaming(null); }}
                       onBlur={commitRename} />
                   ) : (
-                    <button type="button" className="library-row__open" onClick={() => onOpenWrite(r.id)}>
+                    <button type="button" className="library-row__open" onClick={() => leave(() => onOpenWrite(r.id))}>
                       <span className="library-row__title">{r.title}{isOpen && <span className="library-badge">open in Write</span>}</span>
                       <span className="library-row__meta">{[r.artist, r.tracks, plural(r.bars, 'bar'), r.day].filter(Boolean).join(' · ')}</span>
                     </button>
@@ -186,7 +188,7 @@ export default function LibraryPlace({ store, openSongId, onOpenWrite, onOpenCha
                     onClick={() => setMenu(menu === r.id ? null : r.id)}>⋯</button>
                   {menu === r.id && (
                     <div className="library-menu" role="group" aria-label={`Actions for ${r.title}`}>
-                      <button type="button" className="btn-quiet" onClick={() => { setMenu(null); onOpenChart(r.id); }}>Open in Chart</button>
+                      <button type="button" className="btn-quiet" onClick={() => { setMenu(null); leave(() => onOpenChart(r.id)); }}>Open in Chart</button>
                       <button type="button" className="btn-quiet" onClick={() => void duplicate(r.id)}>Duplicate</button>
                       <button type="button" className="btn-quiet" onClick={() => setRenaming({ id: r.id, text: r.title })}>Rename</button>
                       <label className="library-add">
@@ -220,7 +222,7 @@ export default function LibraryPlace({ store, openSongId, onOpenWrite, onOpenCha
                   <span className="library-row__title">{l.name}</span>
                   <span className="library-row__meta">{plural(setlistSongs(l, state.songs).length, 'song')}</span>
                 </button>
-                <button type="button" className="btn-quiet" disabled={!setlistSongs(l, state.songs).length} onClick={() => onPlaySet(l.id)}>Play set</button>
+                <button type="button" className="btn-quiet" disabled={!setlistSongs(l, state.songs).length} onClick={() => leave(() => onPlaySet(l.id))}>Play set</button>
               </li>
             ))}
           </ul>
@@ -255,7 +257,7 @@ export default function LibraryPlace({ store, openSongId, onOpenWrite, onOpenCha
             })}
           </ol>
           <div className="library-actions">
-            <button type="button" className="btn-primary" disabled={!listSongsHere.length} onClick={() => onPlaySet(list.id)}>Play set</button>
+            <button type="button" className="btn-primary" disabled={!listSongsHere.length} onClick={() => leave(() => onPlaySet(list.id))}>Play set</button>
             <button type="button" className="btn-quiet library-danger" onClick={() => deleteSetlist(list)}>Delete setlist</button>
           </div>
         </div>

@@ -76,8 +76,8 @@ interface Props {
   onDone: (score: EditScore) => void;
   /** The seed was taken in (so a remount doesn't open it again). */
   onSeedUsed?: () => void;
-  /** The open work, shortly after each change (W4: the Library saves it as song `id`). */
-  onWork?: (id: string, score: EditScore, cursor: Cursor) => void;
+  /** The open work, shortly after each change (W4: the Library saves it as song `id`); score null = no work open. */
+  onWork?: (id: string, score: EditScore | null, cursor?: Cursor) => void;
 }
 
 /** How long after the last change the work is handed to the Library. */
@@ -128,16 +128,23 @@ type Box = { left: number; top: number; width: number; height: number; stringTop
 export default function WritePlace({ active, seed, canEditChart, onEditChart, onDone, onSeedUsed, onWork }: Props) {
   // The Library song the open work is; work saved before the Library gets an id now.
   const songIdRef = useRef<string>('');
+  // Each history state remembers the song it belongs to, so a save never pairs one song's id
+  // with another's work (the seed effect changes songIdRef before the history effect runs).
+  const historyIds = useRef(new WeakMap<History, string>());
   const [history, setHistoryState] = useState<History | null>(() => {
     const saved = loadSaved(storage());
     songIdRef.current = saved?.id ?? newId('s');
-    return saved ? startHistory(saved.score, saved.cursor) : null;
+    if (!saved) return null;
+    const h = startHistory(saved.score, saved.cursor);
+    historyIds.current.set(h, songIdRef.current);
+    return h;
   });
   // The latest history, read synchronously so fast taps never act on a stale state
   // and no side effect runs inside a state updater.
   const historyRef = useRef(history);
   const setHistory = useCallback((next: History | null | ((h: History | null) => History | null)) => {
     const value = typeof next === 'function' ? next(historyRef.current) : next;
+    if (value && !historyIds.current.has(value)) historyIds.current.set(value, songIdRef.current);
     historyRef.current = value;
     setHistoryState(value);
   }, []);
@@ -201,9 +208,14 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
   useEffect(() => { onWorkRef.current = onWork; }, [onWork]);
   const pendingWorkRef = useRef<(() => void) | null>(null);
   useEffect(() => {
-    save(storage(), history ? { v: 1, score: history.present.score, cursor: history.present.cursor, id: songIdRef.current } : null);
-    if (!history) return;
-    const id = songIdRef.current;
+    const id = history ? historyIds.current.get(history) ?? songIdRef.current : songIdRef.current;
+    save(storage(), history ? { v: 1, score: history.present.score, cursor: history.present.cursor, id } : null);
+    if (!history) {
+      // No work open (e.g. Undo of the first New): nothing to save, and no song is open.
+      pendingWorkRef.current = null;
+      onWorkRef.current?.(id, null);
+      return;
+    }
     const { score: s, cursor: c } = history.present;
     const flush = () => { pendingWorkRef.current = null; onWorkRef.current?.(id, s, c); };
     pendingWorkRef.current = flush;
@@ -660,7 +672,7 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
         <p role="status" className={`status-line${message.error ? ' error' : ''}`}>
           {message.text}
           {message.undo !== undefined && (
-            <button type="button" className="btn-quiet" onClick={() => { if (message.undoId) songIdRef.current = message.undoId; setHistory(message.undo ?? null); setMessage(null); }}>Undo</button>
+            <button type="button" className="btn-quiet" onClick={() => { if (message.undoId) songIdRef.current = message.undoId; if (message.undo && message.undoId) historyIds.current.set(message.undo, message.undoId); setHistory(message.undo ?? null); setMessage(null); }}>Undo</button>
           )}
           <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => setMessage(null)}><Icon name="close" size={16} /></button>
         </p>

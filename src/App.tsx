@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { jsPDF } from 'jspdf';
 import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import {
@@ -94,7 +94,7 @@ import MidiImportSheet from './write/MidiImportSheet';
 import { EDIT_HANDOFF_KEY, EDIT_HANDOFF_PARAM, editSeed, parseEditEnvelope, senderName } from './shell/editHandoff';
 import type { Cursor, EditScore } from './write/model';
 import LibraryPlace from './library/LibraryPlace';
-import { createLibraryStore, idbBackend, migrateWriteSlot } from './library/store';
+import { createLibraryStore, idbBackend, migrateWriteSlot, syncWriteSlot } from './library/store';
 import { setlistSongs } from './library/model';
 import { loadSaved } from './write/view';
 import { buildShareGroups, type ShareRowId } from './shell/shareModel';
@@ -692,7 +692,14 @@ export default function App() {
     void migrateWriteSlot(library, storage).then((id) => { if (id) setOpenSongId(id); });
     void library.ready();
   }, [library]);
-  const onWriteWork = useCallback((id: string, score: EditScore, cursor: Cursor) => {
+  const libraryState = useSyncExternalStore(library.subscribe, library.snapshot);
+  // The song open in Write renamed or restored in the Library: Write's reload copy takes it, so
+  // opening Write doesn't save the old copy back over it.
+  useEffect(() => {
+    try { syncWriteSlot(localStorage, libraryState.songs); } catch { /* no storage: nothing to sync */ }
+  }, [libraryState.songs]);
+  const onWriteWork = useCallback((id: string, score: EditScore | null, cursor?: Cursor) => {
+    if (!score || !cursor) { setOpenSongId(null); return; }
     setOpenSongId(id);
     void library.saveWork(id, score, cursor);
   }, [library]);
@@ -2206,11 +2213,10 @@ else{window.addEventListener('load',go,{once:true});}
   }, [library, showInChart, showExportError]);
   const setInfo = useMemo(() => {
     if (!playSet) return null;
-    const snap = library.snapshot();
-    const list = snap.setlists.find((l) => l.id === playSet.setlistId);
+    const list = libraryState.setlists.find((l) => l.id === playSet.setlistId);
     if (!list) return null;
-    return { name: list.name, count: setlistSongs(list, snap.songs).length };
-  }, [playSet, library]);
+    return { name: list.name, count: setlistSongs(list, libraryState.songs).length };
+  }, [playSet, libraryState]);
 
   // Open MIDI as tab: the chosen parts → tab → Guitar Pro bytes → loaded like any .gp.
   const openMidi = useCallback(async (choices: MidiPartChoice[]) => {

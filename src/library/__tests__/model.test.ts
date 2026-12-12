@@ -1,7 +1,7 @@
 // W4 Library: the pure model (records, the song list, setlists, backup).
 import { describe, expect, test } from 'vitest';
 import {
-  addToSetlist, buildBackup, isSetlist, isSongRecord, listSongs, mergeBackup, moveInSetlist, newId,
+  addToSetlist, buildBackup, isSetlist, isSongRecord, listSongs, moveInSetlist, newId,
   parseBackup, removeFromSetlist, setlistSongs, songRow, type Setlist, type SongRecord,
 } from '../model';
 import { blankScore } from '../../write/templates';
@@ -25,6 +25,8 @@ describe('records', () => {
     expect(isSongRecord({ ...song('s1', 'A', '02'), id: '' })).toBe(false);
     expect(isSongRecord({ ...song('s1', 'A', '02'), score: { title: 'x', tracks: [] } })).toBe(false);
     expect(isSongRecord(null)).toBe(false);
+    expect(isSongRecord({ ...song('s1', 'A', '02'), score: { ...song('s1', 'A', '02').score, artist: 5 } })).toBe(false);
+    expect(isSongRecord({ ...song('s1', 'A', '02'), cursor: { track: 'x', bar: 0, beat: 0, string: 0 } })).toBe(false);
     expect(isSetlist(list(['s1']))).toBe(true);
     expect(isSetlist({ ...list(['s1']), songIds: [1] })).toBe(false);
   });
@@ -87,17 +89,5 @@ describe('backup', () => {
     expect(parseBackup(JSON.stringify({ app: 'chord-sheet-maker', kind: 'library', v: 2, songs: [], setlists: [] }))).toHaveProperty('error');
     const mixed = JSON.stringify({ app: 'chord-sheet-maker', kind: 'library', v: 1, songs: [songs[0], { id: 'x' }], setlists: [sets[0], 5] });
     expect(parseBackup(mixed)).toEqual({ songs: [songs[0]], setlists: [sets[0]] });
-  });
-  test('merge by id: new ones added, a newer copy replaces, an older copy is ignored', () => {
-    const older = { ...song('s1', 'A old', '01') };
-    const newer = { ...song('s2', 'B new', '09') };
-    const fresh = song('s7', 'G', '04');
-    const r = mergeBackup({ songs, setlists: sets }, { songs: [older, newer, fresh], setlists: [{ ...sets[0], name: 'Old', updatedAt: at('01') }] });
-    expect(r.added).toBe(1);
-    expect(r.updated).toBe(1);
-    expect(r.songs.find((s) => s.id === 's1')!.score.title).toBe('A');
-    expect(r.songs.find((s) => s.id === 's2')!.score.title).toBe('B new');
-    expect(r.songs.map((s) => s.id)).toContain('s7');
-    expect(r.setlists[0].name).toBe('Friday');
   });
 });

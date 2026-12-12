@@ -1,6 +1,6 @@
 // W4 Library: the store over a backend (memory here; IndexedDB in the app).
 import { describe, expect, test } from 'vitest';
-import { createLibraryStore, memoryBackend, migrateWriteSlot, type LibraryBackend } from '../store';
+import { createLibraryStore, memoryBackend, migrateWriteSlot, syncWriteSlot, type LibraryBackend } from '../store';
 import { buildBackup, type SongRecord } from '../model';
 import { blankScore } from '../../write/templates';
 
@@ -11,7 +11,7 @@ const now = () => (t += 1000);
 
 function failing(): LibraryBackend {
   const no = () => Promise.reject(new Error('blocked'));
-  return { load: no, putSong: no, deleteSong: no, putSetlist: no, deleteSetlist: no, replaceAll: no };
+  return { load: no, putSong: no, deleteSong: no, putSetlist: no, deleteSetlist: no };
 }
 
 describe('library store', () => {
@@ -72,20 +72,44 @@ describe('library store', () => {
     expect(st.snapshot().songs.find((s) => s.id === 's1')!.score.title).toBe('Renamed');
     expect(await st.duplicate('nope')).toBeNull();
   });
-  test('restore merges; replaceAll puts the exact earlier state back (Undo)', async () => {
-    const st = createLibraryStore(memoryBackend(), { now });
+  test('restore merges record by record; Undo reverts only what it touched', async () => {
+    const be = memoryBackend();
+    const st = createLibraryStore(be, { now });
     await st.ready();
     await st.saveWork('s1', score('Mine'), C);
-    const before = st.snapshot();
+    await st.saveWork('s2', score('Old copy'), C);
     const other = createLibraryStore(memoryBackend(), { now });
     await other.ready();
     await other.saveWork('s9', score('From backup'), C);
+    await other.saveWork('s2', score('Newer copy'), C);
+    // Another tab saved a song this tab has never loaded.
+    const t2 = createLibraryStore(be, { now });
+    await t2.ready();
+    await t2.saveWork('s5', score('Other tab'), C);
     const r = await st.restore(buildBackup(other.snapshot().songs, [], now()));
-    expect(r).toEqual({ added: 1, updated: 0 });
-    expect(st.snapshot().songs).toHaveLength(2);
+    if ('error' in r) throw new Error(r.error);
+    expect([r.added, r.updated]).toEqual([1, 1]);
+    expect((await be.load()).songs.map((s: SongRecord) => s.id).sort()).toEqual(['s1', 's2', 's5', 's9']);
+    await st.rename('s1', 'Renamed after restore');
+    await st.undoRestore(r.undo);
+    const after = (await be.load()).songs;
+    expect(after.map((s: SongRecord) => s.id).sort()).toEqual(['s1', 's2', 's5']);
+    expect(after.find((s) => s.id === 's2')!.score.title).toBe('Old copy');
+    expect(after.find((s) => s.id === 's1')!.score.title).toBe('Renamed after restore');
+    expect(st.snapshot().songs.map((s) => s.id).sort()).toEqual(['s1', 's2']);
     expect(await st.restore('nonsense')).toHaveProperty('error');
-    await st.replaceAll({ songs: before.songs, setlists: before.setlists });
-    expect(st.snapshot().songs.map((s: SongRecord) => s.id)).toEqual(['s1']);
+  });
+  test('records that are not songs or setlists are left out when loading', async () => {
+    const be = memoryBackend();
+    const good = createLibraryStore(be, { now });
+    await good.ready();
+    await good.saveWork('s1', score('Fine'), C);
+    await be.putSong({ id: 'bad', v: 2 } as unknown as SongRecord);
+    await be.putSetlist({ id: 'l-bad' } as never);
+    const st = createLibraryStore(be, { now });
+    await st.ready();
+    expect(st.snapshot().songs.map((s) => s.id)).toEqual(['s1']);
+    expect(st.snapshot().setlists).toEqual([]);
   });
   test('storage that fails: unavailable, nothing throws, work stays in memory', async () => {
     const st = createLibraryStore(failing(), { now });
@@ -93,6 +117,25 @@ describe('library store', () => {
     await expect(st.saveWork('s1', score('A'), C)).resolves.toBeUndefined();
     expect(st.snapshot().songs).toHaveLength(1);
     expect(st.snapshot().available).toBe(false);
+  });
+});
+
+describe('syncWriteSlot', () => {
+  test('a rename or restore of the song open in Write reaches Write\'s slot; other songs and equal copies leave it', async () => {
+    const data = new Map<string, string>();
+    const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
+    const st = createLibraryStore(memoryBackend(), { now });
+    await st.ready();
+    await st.saveWork('s1', score('Foo'), { ...C, bar: 1 });
+    storage.setItem('csm:write:v1', JSON.stringify({ v: 1, score: score('Foo'), cursor: { ...C, bar: 1 }, id: 's1' }));
+    expect(syncWriteSlot(storage, st.snapshot().songs)).toBe(false);
+    await st.rename('s1', 'Bar');
+    await st.saveWork('s2', score('Other'), C);
+    expect(syncWriteSlot(storage, st.snapshot().songs)).toBe(true);
+    const slot = JSON.parse(data.get('csm:write:v1')!);
+    expect([slot.id, slot.score.title, slot.cursor.bar]).toEqual(['s1', 'Bar', 1]);
+    storage.setItem('csm:write:v1', JSON.stringify({ v: 1, score: score('No id'), cursor: C }));
+    expect(syncWriteSlot(storage, st.snapshot().songs)).toBe(false);
   });
 });
 

@@ -50,7 +50,9 @@ export function isSongRecord(x: unknown): x is SongRecord {
   const o = x as SongRecord;
   return Boolean(
     o && o.v === 1 && typeof o.id === 'string' && o.id.length > 0 && isDate(o.createdAt) && isDate(o.updatedAt) &&
-      typeof o.score?.title === 'string' && isSavedWrite({ v: 1, score: o.score, cursor: o.cursor }),
+      typeof o.score?.title === 'string' && (o.score.artist === undefined || typeof o.score.artist === 'string') &&
+      (['track', 'bar', 'beat', 'string'] as const).every((k) => Number.isInteger(o.cursor?.[k])) &&
+      isSavedWrite({ v: 1, score: o.score, cursor: o.cursor }),
   );
 }
 
@@ -137,25 +139,4 @@ export function parseBackup(text: string): { songs: SongRecord[]; setlists: Setl
   const songs = Array.isArray(o.songs) ? o.songs.filter(isSongRecord) : [];
   const setlists = Array.isArray(o.setlists) ? o.setlists.filter(isSetlist) : [];
   return { songs, setlists };
-}
-
-function mergeById<T extends { id: string; updatedAt: string }>(current: T[], incoming: T[]): { items: T[]; added: number; updated: number } {
-  const items = [...current];
-  let added = 0;
-  let updated = 0;
-  for (const x of incoming) {
-    const i = items.findIndex((c) => c.id === x.id);
-    if (i < 0) { items.push(x); added++; } else if (x.updatedAt > items[i].updatedAt) { items[i] = x; updated++; }
-  }
-  return { items, added, updated };
-}
-
-/** Restore: songs and setlists merged by id, the newer copy of each kept. Counts are of songs. */
-export function mergeBackup(
-  current: { songs: SongRecord[]; setlists: Setlist[] },
-  incoming: { songs: SongRecord[]; setlists: Setlist[] },
-): { songs: SongRecord[]; setlists: Setlist[]; added: number; updated: number } {
-  const s = mergeById(current.songs, incoming.songs);
-  const l = mergeById(current.setlists, incoming.setlists);
-  return { songs: s.items, setlists: l.items, added: s.added, updated: s.updated };
 }
