@@ -21,11 +21,15 @@ export interface EditNote {
   /** Dead / muted note (x). */
   dead?: boolean;
   /**
-   * Techniques kept from an opened file, as AlphaTex note properties
-   * (h, v, pm, lr, g, ac, hac, st, nh). Edited in Phase W2b; carried through until then.
+   * Techniques as AlphaTex note properties, always in FX_ORDER (so a round trip is
+   * a fixed point). Toggled with ops.toggleTechnique.
    */
-  fx?: string[];
+  fx?: Technique[];
 }
+
+/** Note techniques the model holds; the order is the order they are written in. */
+export const FX_ORDER = ['h', 'v', 'pm', 'lr', 'g', 'ac', 'hac', 'st', 'nh'] as const;
+export type Technique = (typeof FX_ORDER)[number];
 
 export interface EditBeat {
   dur: Duration;
@@ -36,7 +40,10 @@ export interface EditBeat {
   tupletDen?: number;
   rest: boolean;
   notes: EditNote[];
-  /** Chord name written above the beat (kept from the file; editable in W2b). */
+  /**
+   * Chord name written above the beat (rests too). A file's spelling is kept as
+   * written; a typed one is stored in the family spelling (ops.setChord).
+   */
   chord?: string;
 }
 
@@ -48,6 +55,12 @@ export interface TimeSig {
 export interface EditBar {
   timeSig: TimeSig;
   beats: EditBeat[];
+  /**
+   * A second voice from an opened file. Read-only: no op edits it, every op on the
+   * bar keeps it as it is (Delete bar removes it with the bar). Omitted when the
+   * file's voice 2 has no notes in this bar.
+   */
+  voice2?: EditBeat[];
 }
 
 export interface EditTrack {

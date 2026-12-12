@@ -1,6 +1,6 @@
 # Session Handoff — chord-sheet-maker
 
-## ▶ Start here (updated 2026-12-02)
+## ▶ Start here (updated 2026-12-12)
 
 **Role now:** this repo is the family's **score & tab editor**, the *Write* stage of recognize → **write** → finish
 (Tab Translator Pro → Chord Sheet Maker → Chord Sheet Maker Pro). Rules shared by all three apps:
@@ -12,8 +12,9 @@
 |---|---|---|
 | W1 shell | #252 (+ Pro #402, TTP #186) | Places Open · Chart, one Share sheet (adds Guitar Pro · MIDI · AlphaTex), Chart settings sheet, system font, shared icons, AlphaTab playback; AlphaTab worker files copied to `dist/assets/` (renders went from a 20 s timeout to ~1 s) |
 | W2a Write | #253 (+ Pro #403, TTP #188) | The **Write** place: hand editing of tab — cursor, fret keypad (two-digit frets), lengths/dots/rests, insert/delete beats and bars, undo/redo, blank templates, play from cursor, Chart → **Edit** / **Done** → Chart |
+| W2b part 1 | this branch (`claude/serene-faraday-5sk8tn`) | Voice 2 carried read-only (no longer lost on Done), technique keys, chord names through the family chord grammar (also on rests) |
 
-Details of both are in `CLAUDE.md` ("Phase W1" and "Phase W2a"). Tests: 442 passing (`npm test`), `npm run build` clean.
+Details are in `CLAUDE.md` ("Phase W1", "Phase W2a", "Phase W2b part 1"). Tests: 464 passing (`npm test`), `npm run build` clean.
 
 ### How Write works (one paragraph)
 AlphaTab has no editor, so `src/write/` keeps its **own model** (string 0 = lowest, tuning low → high, 960 ticks
@@ -45,21 +46,18 @@ whatever it can't hold yet; Done loads the edited score back into Chart as `<tit
    (keypad docked) and 1194×834 (keypad in a side column, by design ≥ 1024 px) — not real Safari.
    **Still open (owner, real devices):** iPad Safari; Play from the cursor with the silent switch on (audio can't be
    judged in a simulator); W1's print from Share and playback.
-2. **W2b — Write extras** (next PR, plan in `FAMILY-DESIGN.md` §5):
-   - Techniques: the model already carries `fx` (h, v, pm, lr, g, ac, hac, st, nh) — add a technique row to the keypad
-     and ops to toggle them; then bends, slides, grace notes (currently counted as "not editable").
-   - Chord symbols: `EditBeat.chord` exists and is written as `{ch "…"}` — add an editor. **Decided and set up
-     2026-12-02:** the family chord grammar is in this repo as a third byte-identical copy
-     (`src/chordGrammar/`, `docs/CHORD-GRAMMAR.md`, `chord-grammar-cases.json`; see CLAUDE.md). The editor reads
-     what the user types with `parseChordName` and stores `formatChordName` (the family spelling); a name that
-     doesn't parse is refused with the grammar's error, never stored as-is. Moving the older readers
-     (`chordSymbolParser`, `transposeChord`, chord-chart detection) onto it is separate work, one at a time.
+2. **W2b — Write extras** (plan in `FAMILY-DESIGN.md` §5). **Part 1 done 2026-12-12** (voice 2 carried,
+   techniques, chord names — see CLAUDE.md). Left for part 2, in this order:
    - Repeats, endings, sections, meter and key changes (per bar; `timeSig` is already per bar), tuning and capo
-     per track. Each needs a model field, a `toAlphaTex` line, a `fromAlphaTab` read and a round-trip test.
-   - Second voices: **decided 2026-12-02 — read-only.** W2b doesn't edit voice 2, but it must stop *dropping* it:
-     today Edit → Done loses it (counted in `dropped`). Keep voice 2 on the bar untouched, write it back through
-     `toAlphaTex`, draw it, and round-trip-test it. Ops on voice 1 must leave it unchanged. The one exception is
-     Delete bar, which removes the bar's voice 2 too; that can be undone.
+     per track. Each needs a model field, a `toAlphaTex` line, a `fromAlphaTab` read and a round-trip test. A meter
+     change must decide what happens to a bar's voice 2 that no longer fits (refuse, like voice-1 ops).
+   - Bends, slides, grace notes (still counted as "not editable"; Peg has 58, Lowdown 116).
+   - Shared-doc wording (change in all three repos together, never here alone): `docs/CHORD-GRAMMAR.md`'s table says
+     Write's chord editor is "next" — it shipped; `FAMILY-DESIGN.md` §5 W2b row can mark part 1 done.
+   - Seen in Chromium: AlphaTab stacks the `P.M.` effect and the chord name in one band above the staff, so they can
+     touch at the first beat. AlphaTab's layout; check on a device before deciding it matters.
+   - Moving the older chord readers (`chordSymbolParser`, `transposeChord`, chord-chart detection) onto the grammar
+     is separate work, one at a time.
 3. **W3 — MIDI in:** Web MIDI step entry and live take (Chrome/Edge/Firefox only; Safari has no Web MIDI, so the
    keypad stays the iOS input), MIDI file import, and `csm:edit:v1` "Edit in Chord Sheet Maker" from TTP and Pro —
    **contract change first** in `HANDOFF-CONTRACT.md`, then both ends.
@@ -69,7 +67,10 @@ whatever it can't hold yet; Done loads the edited score back into Chart as `<tit
 `npm test` · `npm run build` · then the real app: `npx vite preview --port 4173` and drive it with Playwright
 (Chromium is pre-installed in cloud sessions) at 390×844, 820×1180 and 1366×900. The W2a run: open
 `src/Steely Dan - Peg.gp4` → Edit → arrows to bar 8 → type 7 → ⌘Z → tap a note → Insert bar → type 5 → Done →
-Share → Guitar Pro (.gp); and Write → New tab · Bass → type frets → Play → reload (work is kept). Check no
+Share → Guitar Pro (.gp); and Write → New tab · Bass → type frets → Play → reload (work is kept).
+W2b part 1 run: Peg → Edit → low E, type 5 → (phone: Techniques tab) P.M., Accent ×2 (heavy) → Chord `am7` → Set
+(shows Am7) → `Cxyz` → Set (refused) → Done; `boz-scaggs-lowdown.gpx` → Edit (60 bars with voice 2) → type → Done
+→ Edit again → still 60. Check no
 horizontal overflow and no console errors. Mutation-check new ops (break them, confirm a test fails).
 
 ---

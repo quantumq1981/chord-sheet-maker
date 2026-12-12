@@ -1,4 +1,4 @@
-// WritePlace.tsx — the Write place: edit a score by hand (Phase W2a).
+// WritePlace.tsx — the Write place: edit a score by hand (Phases W2a, W2b).
 //
 // All editing logic is in the pure modules beside this file (ops, history,
 // model, toAlphaTex); this component holds the state, draws the score through
@@ -12,7 +12,7 @@ import AlphaTabRenderer from '../renderers/AlphaTabRenderer';
 import Icon from '../shell/Icon';
 import { claimPlayback, releasePlayback } from '../shell/audioSession';
 import type { AlphaTabUiSettings } from '../types/alphatab';
-import { DURATIONS, type Cursor, type Duration, type EditScore } from './model';
+import { DURATIONS, type Cursor, type Duration, type EditScore, type Technique } from './model';
 import {
   clampCursor,
   beatAt,
@@ -23,9 +23,14 @@ import {
   insertBeat,
   makeRest,
   moveCursor,
+  nextAccent,
+  noteAt,
+  setChord,
   setDuration,
   setFret,
+  toggleDead,
   toggleDot,
+  toggleTechnique,
   typeFretDigit,
   type FretEntry,
   type Move,
@@ -72,6 +77,19 @@ function LengthGlyph({ dur }: { dur: Duration }) {
   );
 }
 
+/** The technique keys, in keypad order. Accent steps none → accent → heavy accent. */
+const TECHNIQUES: { id: Technique | 'x' | 'accent'; label: string; name: string }[] = [
+  { id: 'h', label: 'H/P', name: 'Hammer-on or pull-off' },
+  { id: 'v', label: 'Vib', name: 'Vibrato' },
+  { id: 'pm', label: 'P.M.', name: 'Palm mute' },
+  { id: 'lr', label: 'L.R.', name: 'Let ring' },
+  { id: 'nh', label: 'Harm', name: 'Natural harmonic' },
+  { id: 'g', label: '( )', name: 'Ghost note' },
+  { id: 'accent', label: '>', name: 'Accent' },
+  { id: 'st', label: 'Stacc', name: 'Staccato' },
+  { id: 'x', label: 'X', name: 'Dead note' },
+];
+
 const storage = (): Storage | undefined => {
   try {
     return typeof localStorage === 'undefined' ? undefined : localStorage;
@@ -100,6 +118,10 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
   const [enablePlayer, setEnablePlayer] = useState(false);
   const [playing, setPlaying] = useState<'stopped' | 'loading' | 'playing'>('stopped');
   const [box, setBox] = useState<Box | null>(null);
+  // Phones and iPad portrait show one half of the keypad at a time (≥ 1024 px shows both).
+  const [padTab, setPadTab] = useState<'notes' | 'more'>('notes');
+  const [chordDraft, setChordDraft] = useState('');
+  const chordRef = useRef<HTMLInputElement>(null);
   const apiRef = useRef<alphaTabNS.AlphaTabApi | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const entryRef = useRef<FretEntry>({ digits: '', at: 0 });
@@ -147,6 +169,17 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     entryRef.current = entry;
     apply((s, c) => setFret(s, c, fret));
   }, [apply]);
+
+  const technique = useCallback((id: Technique | 'x' | 'accent') => {
+    if (id === 'x') apply(toggleDead);
+    else if (id === 'accent') apply((s, c) => toggleTechnique(s, c, nextAccent(noteAt(s, c))));
+    else apply((s, c) => toggleTechnique(s, c, id));
+  }, [apply]);
+
+  const commitChord = useCallback(() => {
+    apply((s, c) => setChord(s, c, chordDraft));
+    chordRef.current?.blur(); // iOS: put the keyboard away
+  }, [apply, chordDraft]);
 
   const move = useCallback((m: Move) => {
     entryRef.current = { digits: '', at: 0 };
@@ -320,6 +353,10 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
         Backspace: () => apply(clearNote),
         Delete: () => apply(clearNote),
         r: () => apply(makeRest),
+        h: () => technique('h'),
+        v: () => technique('v'),
+        x: () => technique('x'),
+        c: () => { setPadTab('more'); window.setTimeout(() => chordRef.current?.focus(), 0); },
         '.': () => apply(toggleDot),
         '+': () => apply((s, c) => { const b = beatAt(s, c); return setDuration(s, c, (b && b.dur > 1 ? b.dur / 2 : 1) as Duration); }),
         '-': () => apply((s, c) => { const b = beatAt(s, c); return setDuration(s, c, (b && b.dur < 64 ? b.dur * 2 : 64) as Duration); }),
@@ -329,7 +366,11 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [active, history, apply, doRedo, doUndo, move, typeDigit]);
+  }, [active, history, apply, doRedo, doUndo, move, typeDigit, technique]);
+
+  // The chord field shows the beat's name; it follows the cursor.
+  const beatChord = score ? beatAt(score, cursor)?.chord ?? '' : '';
+  useEffect(() => { setChordDraft(beatChord); }, [beatChord, cursor.track, cursor.bar, cursor.beat]);
 
   // ─── empty state ───
   if (!history || !score) {
@@ -355,7 +396,12 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
 
   const track = score.tracks[cursor.track];
   const current = beatAt(score, cursor);
-  const fretHere = current?.notes.find((n) => n.string === cursor.string)?.fret;
+  const noteHere = current?.notes.find((n) => n.string === cursor.string);
+  const fretHere = noteHere?.fret;
+  const isOn = (id: Technique | 'x' | 'accent') =>
+    id === 'x' ? Boolean(noteHere?.dead)
+      : id === 'accent' ? Boolean(noteHere?.fx?.some((f) => f === 'ac' || f === 'hac'))
+        : Boolean(noteHere?.fx?.includes(id));
 
   return (
     <section className="write-place" aria-label="Write">
@@ -441,10 +487,19 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
           )}
         </div>
 
-        <aside className="write-pad" aria-label="Keypad">
+        <aside className={`write-pad write-pad--${padTab}`} aria-label="Keypad">
           <p className="write-pad__where" aria-live="polite">
-            {cursorLabel(score, cursor)}{fretHere !== undefined ? ` · fret ${fretHere}` : ''}
+            {cursorLabel(score, cursor)}{fretHere !== undefined ? ` · fret ${fretHere}` : ''}{current?.chord ? ` · ${current.chord}` : ''}
           </p>
+          <div className="view-controls write-pad__tabs" role="tablist" aria-label="Keypad">
+            {(['notes', 'more'] as const).map((t) => (
+              <button key={t} type="button" role="tab" aria-selected={padTab === t}
+                className={`btn-view${padTab === t ? ' btn-view--active' : ''}`} onClick={() => setPadTab(t)}>
+                {t === 'notes' ? 'Notes' : 'Techniques'}
+              </button>
+            ))}
+          </div>
+          <div className="write-pad__notes">
           <div className="write-strings" role="radiogroup" aria-label="String">
             {stringLabels(track?.tuning ?? []).map((s) => (
               <button key={s.string} type="button" role="radio" aria-checked={cursor.string === s.string}
@@ -484,6 +539,34 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
             <button type="button" className="btn-quiet" onClick={() => apply(deleteBeat)}>Delete beat</button>
             <button type="button" className="btn-quiet" onClick={() => apply(insertBar)}>Insert bar</button>
             <button type="button" className="btn-quiet" onClick={() => apply(deleteBar)}>Delete bar</button>
+          </div>
+          </div>
+          <div className="write-pad__more">
+            <div className="write-fx" role="group" aria-label="Techniques">
+              {TECHNIQUES.map((t) => {
+                const on = isOn(t.id);
+                const heavy = t.id === 'accent' && noteHere?.fx?.includes('hac');
+                return (
+                  <button key={t.id} type="button" aria-pressed={on} disabled={!noteHere}
+                    aria-label={heavy ? 'Heavy accent' : t.name} title={heavy ? 'Heavy accent' : t.name}
+                    className={`write-key${on ? ' write-key--on' : ''}`} onClick={() => technique(t.id)}>
+                    {heavy ? '^' : t.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="write-pad__hint">{noteHere ? 'Applies to the note on this string.' : 'Put a note on this string to add a technique.'}</p>
+            <form className="write-chord" onSubmit={(e) => { e.preventDefault(); commitChord(); }}>
+              <label htmlFor="write-chord-input">Chord</label>
+              <input id="write-chord-input" ref={chordRef} value={chordDraft} placeholder="Am7"
+                autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="done"
+                onChange={(e) => setChordDraft(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Escape') { setChordDraft(beatChord); e.currentTarget.blur(); } }} />
+              <button type="submit" className="btn-quiet">Set</button>
+              {beatChord && (
+                <button type="button" className="btn-quiet" onClick={() => { apply((s, c) => setChord(s, c, '')); }}>Remove</button>
+              )}
+            </form>
           </div>
         </aside>
       </div>

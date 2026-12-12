@@ -4,6 +4,8 @@
 // the Chart place (Done in Write loads the edited score as a .gp file).
 // String numbering: AlphaTex string 1 is the HIGHEST string; the model's string 0
 // is the lowest, so tex string = stringCount − modelString.
+// A track with a voice 2 is written as two `\voice` blocks; a bar without one is
+// left empty there (AlphaTab reads it as an empty beat and draws nothing).
 
 import * as alphaTab from '@coderline/alphatab';
 import { midiName, type EditBeat, type EditNote, type EditScore, type EditTrack } from './model';
@@ -35,7 +37,7 @@ function beatTex(track: EditTrack, b: EditBeat): string {
   if (b.dots === 1) props.push('d');
   else if (b.dots === 2) props.push('dd');
   if (b.tuplet > 1) props.push(b.tupletDen ? `tu (${b.tuplet} ${b.tupletDen})` : `tu ${b.tuplet}`);
-  if (b.chord && !b.rest) props.push(`ch ${q(b.chord)}`);
+  if (b.chord) props.push(`ch ${q(b.chord)}`);
   return `${head}.${b.dur}${props.length ? `{${props.join(' ')}}` : ''}`;
 }
 
@@ -50,6 +52,8 @@ export function toAlphaTex(score: EditScore): string {
     out.push('  \\staff { score tabs }');
     out.push(`    \\tuning (${[...track.tuning].reverse().map(texPitch).join(' ')})`);
     if (track.capo > 0) out.push(`    \\capo ${track.capo}`);
+    const twoVoices = track.bars.some((b) => b.voice2?.length);
+    if (twoVoices) out.push('    \\voice');
     let prevTs = '';
     track.bars.forEach((bar, bi) => {
       const line: string[] = [];
@@ -60,6 +64,13 @@ export function toAlphaTex(score: EditScore): string {
       line.push(...bar.beats.map((b) => beatTex(track, b)));
       out.push(`    ${line.join(' ')} |`);
     });
+    if (twoVoices) {
+      out.push('    \\voice');
+      track.bars.forEach((bar) => {
+        const beats = bar.voice2?.length ? bar.voice2.map((b) => beatTex(track, b)).join(' ') + ' ' : '';
+        out.push(`    ${beats}|`);
+      });
+    }
   });
   return out.join('\n') + '\n';
 }

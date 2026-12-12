@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-02
+Last updated: 2026-12-12
 
 ---
 
@@ -24,7 +24,7 @@ The family is **recognize → write → finish** (was "normalize" until 2026-12-
 - **Shared design rules — `docs/FAMILY-DESIGN.md`** (the same file in all three repos; change all three together). One name per thing (Open · Chart · Listen/Write/Perform · Library, Share, Chart settings, chord sheet, toasts), two themes with one brand orange (Desk `#b8350f` / Stage `#ff6b35`), Share-sheet order, the cross-repo order of work and a checklist for every UI change. Family design canvas: https://claude.ai/artifact/V6cspD2hdxLg4nRr7UEy3Q (private). **Before any UI work in this repo, read it and check the change against the other two apps.**
 
 **This repo is the family's score & tab editor (the "write" stage).** Design canvas:
-https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras, W3 MIDI in
+https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅: voice 2, techniques, chord names), W3 MIDI in
 (`docs/FAMILY-DESIGN.md` §5). **Session handoff (state, gotchas, open items, how to verify):
 `docs/SESSION-HANDOFF-AND-INTEGRATION.md` → "Start here".**
 
@@ -74,8 +74,8 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   is no tuplet; others are `{tu n}` or `{tu (n d)}`. `\hideDynamics` is written (the model has no dynamics).
   A tied note's fret is rewritten by AlphaTab from its origin.
 - **Round trip:** every GP3/4/5/GP/GPX in `src/` → model → AlphaTex → AlphaTab → model: 63,494 beats, 1 differs (a tie
-  with nothing to tie to), and the second trip is exact (tested). Bends, slides, grace notes, second voices and
-  string-less tracks are not editable yet (W2b) and are reported, never silently dropped.
+  with nothing to tie to), and the second trip is exact (tested). Bends, slides, grace notes and string-less tracks
+  are not editable yet and are reported, never silently dropped (second voices are carried since W2b part 1).
 - **UI `WritePlace.tsx`:** Write is in `BUILT_PLACES`; `currentPlace(appMode, choice)` (Write and Open work with no
   file). The score goes to the shared `AlphaTabRenderer` as **GP7 bytes** (`fileBytes`, the proven worker path) with
   `includeNoteBounds`; the cursor is an overlay from `api.boundsLookup` (placed again on `postRenderFinished`, when
@@ -95,6 +95,29 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   than dropped. Chord symbols use the **family chord grammar** — see the section below.
 - The corpus round-trip test has a 60 s budget (it runs ~5 s on CI runners and tripped vitest's 5 s default).
 
+## ▶ Phase W2b part 1 — voice 2, techniques, chord names (2026-12-12)
+
+- **Voice 2 carried, read-only:** `EditBar.voice2?` (only when that voice SOUNDS in the bar — a bar of its rests is
+  not kept, it would be drawn for nothing). `fromAlphaTab` reads voice 1 and 2 with one `readVoice`; voices 3+ are
+  still counted in `dropped.voiceNotes`. `toAlphaTex` writes a track that has one as two `\voice` blocks (a bar
+  without voice 2 is an empty `|`, read back as an `isEmpty` beat and skipped); tracks without one write exactly the
+  AlphaTex they did before. No op touches it — every op spreads `...bar` — and Delete bar removes it with the bar.
+  Corpus: 452 voice-2 beats (377 notes) that Edit → Done used to lose now round-trip with 0 differences.
+- **Techniques:** `toggleTechnique(score, cursor, t)` on the note on the cursor's string; `fx` is always in
+  `FX_ORDER` (`h v pm lr g ac hac st nh`, the order `noteFx` reads) so a round trip stays a fixed point; `ac`/`hac`
+  exclude each other (`nextAccent` steps none → accent → heavy). `toggleDead` for `x`. No note there → refused.
+  AlphaTab drops `h` on a note with no following note on that string (a hammer-on needs a destination).
+- **Chord names:** `setChord(score, cursor, text)` reads with `parseChordName` and stores `formatChordName`
+  (`am7`→`Am7`, `C^`→`Cmaj7`, `NC`→`N.C.`); unreadable → refused with the reason; empty → removed. A file's own
+  spelling is kept as written. Chord names now live on **rests** too (124 in the corpus were dropped before),
+  including a full-bar rest (its name goes on the first of the expanded rests).
+- **UI:** technique keys (H/P, Vib, P.M., L.R., Harm, ghost, accent, Stacc, X; disabled with no note on the string)
+  and a Chord field under the keypad; under 1024 px the pad switches **Notes · Techniques** (tabs) so the docked pad
+  doesn't grow. Keys: `h`, `v`, `x`, `c` (chord field). Phone grid is `minmax(0, 1fr)` — a plain `1fr` let the
+  chord form's min-content push the page wider than 390 px.
+- Tests: `src/write/__tests__/writeExtras.test.ts`; the corpus round trip now counts voice-2 beats too. Every new
+  rule was mutation-checked (7 mutations, all caught).
+
 ## ▶ Family chord grammar — third copy (2026-12-02)
 
 **Read `docs/CHORD-GRAMMAR.md` (byte-identical in TTP, CSMP and this repo) before touching how a chord NAME is read
@@ -110,7 +133,7 @@ or written.** All three apps read chord names with the same block of code; this 
   Mutation-tested: one changed byte fails all three repos' tests and the contract.
 - **Changing the grammar** happens in TTP first — never here. Then sync CSMP and this repo, re-pin, copy doc + cases.
 - **Not routed yet:** `chordSymbolParser.ts`, `transposeChord` (ChordChart), chord-chart detection in
-  `chordProParser.ts` still use their own code. First user of the grammar: Write's chord-symbol editor (W2b).
+  `chordProParser.ts` still use their own code. First user of the grammar: Write's chord-symbol editor (`ops.setChord`, W2b part 1, 2026-12-12).
 
 ## Project Role
 
