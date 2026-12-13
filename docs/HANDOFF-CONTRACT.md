@@ -7,7 +7,7 @@ Lets a sender app push the current chart to **`chord-sheet-maker-pro`** with one
   - `tab-translator-pro` — the **→ Chord Sheet Maker Pro** button in the Chart panel (`sendToPro()` in `TabDecoderPro.tsx`). `source: "tab-translator-pro"`. Tab Translator turns a tab/PDF/Guitar Pro/MusicXML/Power Tab file into a chord chart, exports it as Pro's native **CSMPN** (`scoreToCSMPN()`), and hands it over.
 - **Receiver:** `chord-sheet-maker-pro` — *implemented* (PR #288, in `index.html`'s boot path; status message is `source`-aware). Purely additive; runs only when explicitly invoked, so it cannot affect any existing Pro feature (PowerTab/.ptb, slash notation, hybrid, fake‑book, etc.).
 
-> **Channels (all same-origin `localStorage`, one-shot):** `csm:handoff:v1` chart → Pro (`?import=handoff`, optional `parts[]`) · `ttp:decode:v1` raw file → Tab Translator Pro (`?import=decode`, optional `intent: "link"`) · `csm:lyrics:v1` lyrics → Pro Perform Lyrics (`?import=lyrics`) · `csm:edit:v1` a score or tab → Chord Sheet Maker's Write (`?import=edit`). CSMPN may carry a `Tempo Map:` header.
+> **Channels (all same-origin `localStorage`, one-shot):** `csm:handoff:v1` chart → Pro (`?import=handoff`, optional `parts[]`) · `ttp:decode:v1` raw file → Tab Translator Pro (`?import=decode`, optional `intent: "link"` | `"scan"`) · `csm:lyrics:v1` lyrics → Pro Perform Lyrics (`?import=lyrics`) · `csm:edit:v1` a score or tab → Chord Sheet Maker's Write (`?import=edit`). CSMPN may carry a `Tempo Map:` header.
 
 > The `source` field is informational only — the receiver keys off `formats` (priority `csmpn → chordpro → musicxml`), so **any** app that writes a valid v1 envelope and opens Pro with `?import=handoff` is interoperable. New senders just pick a unique `source` string.
 
@@ -242,6 +242,26 @@ The handoff is **bidirectional**. A finishing app can hand a *raw tab file* (not
 - **Receiver (implemented):** `tab-translator-pro` decode receiver — `intent === "link"` and the
   score parsed with bars → `setLinkAsk` + Audio mode. A PDF, or no `intent`, behaves exactly as before.
 - **Additive:** an older Tab Translator ignores `intent` (it just opens the score), so `v` stays `1`.
+
+### Optional `intent: "scan"` — read the chord symbols on a page (added 2026-12-13)
+
+```json
+{ "v": 1, "source": "chord-sheet-maker", "createdAt": "…", "filename": "page.jpg", "b64": "…", "intent": "scan" }
+```
+
+- **Meaning:** the file is a **page** — a photo or a PDF of a lead sheet / chord chart — and the sender wants
+  its chord symbols read. Tab Translator opens it in **Scan 📷**: a digital PDF is read from its text layer,
+  a picture or scanned PDF by the on-device chord reader; the chart then goes on through Scan's own Share /
+  → Chord Sheet Maker Pro / 🎧 Link a recording.
+- **Payload:** a PDF or a picture (PNG, JPEG, WebP, HEIC, GIF, BMP, TIFF — told apart by bytes). The sender
+  keeps `b64` ≤ 4.5 M characters (~3.3 MB): a bigger photo is re-encoded as JPEG (long edge 3000 → 1600 px)
+  until it fits; a bigger PDF is refused with a sentence.
+- **Sender (implemented):** `chord-sheet-maker` Open → **Read chords from a photo or a scanned page →**, and
+  the offer shown when a picture or a text-less PDF is opened (`src/shell/scanHandoff.ts`).
+- **Receiver (implemented):** `tab-translator-pro` decode receiver — `intent === "scan"`, **or any picture
+  whatever the intent**, → Scan (a PDF waits for PDF.js first). Not saved as the restorable session.
+- **Additive:** `v` stays `1`. An older Tab Translator would try to parse the page as a score and show its
+  parse error — no harm, but the sender only ships alongside the receiver.
 
 ---
 

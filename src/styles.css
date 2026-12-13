@@ -2364,3 +2364,9 @@ details.share-group > summary,
 .ask-sheet__note { margin: 0; font-size: 14px; color: var(--text-muted); }
 .ask-sheet__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .ask-sheet__settings { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-2); }
+/* Read chords from a photo or a scanned page → Tab Translator Pro's Scan (ttp:decode:v1, intent "scan") */
+.open-place__scan { position: relative; align-self: flex-start; cursor: pointer; }
+.open-place__scan input[type='file'] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.open-place__scan:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
+.open-place__scan-hint { margin: 0; font-size: 14px; color: var(--text-muted); }
+.open-place__scan-offer { align-self: flex-start; }
