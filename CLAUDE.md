@@ -355,7 +355,8 @@ first) puts a **deterministic engine first** — the AI (part 2) only turns plai
     meter on the 16th grid is refused ("4/4 can't be shared into 3"); chord names only where the chord **changes**
     (across bar lines too); hits spelled with `midiFile.spellSpan` on `buildGrids` (no value crosses a beat unless it
     starts on one), long hits tied; bars past the end added to every track with the key in force (the `insertBar`
-    rule); sections and repeats on all tracks; a blank template's empty bars after the progression are **trimmed**
+    rule); a file's read-only voice 2 is kept (Codex P1 on #271); `N.C.` carries across a bar line like any chord
+    (Codex P2); sections and repeats on all tracks; a blank template's empty bars after the progression are **trimmed**
     (only bars empty in every track with no marks but the key). Every pattern round-trips through AlphaTex exactly.
   - `patterns.ts` — `block`, `quarters` (the meter's beat: dotted quarter in 6/8·9/8·12/8), `eighths`, `pop`
     (D · D U · U D U), `arpeggio`, `bass-chord`, `travis`; hits sit on the BAR's grid (a chord entering off the beat

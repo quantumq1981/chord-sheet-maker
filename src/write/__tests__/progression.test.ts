@@ -183,6 +183,22 @@ describe('writeProgression', () => {
     expect(beats.slice(1).every((b) => b.notes.every((n) => n.tie))).toBe(true);
   });
 
+  test('N.C. carries across a bar line: a hold after it stays a rest', () => {
+    const r = writeProgression(guitar(), at0, parseProgression('| G | N.C. | . |'), 'block');
+    const bars = r.score.tracks[0].bars;
+    expect(bars[2].beats.every((b) => b.rest)).toBe(true);
+    expect(named(bars[2].beats)).toEqual([]);
+  });
+
+  test("a file's read-only second voice is kept under the written chords", () => {
+    const s = guitar();
+    const voice2: EditBeat[] = [{ dur: 1, dots: 0, tuplet: 0, rest: false, notes: [{ string: 0, fret: 3 }] }];
+    s.tracks[0].bars[0] = { ...s.tracks[0].bars[0], voice2 };
+    const r = writeProgression(s, at0, parseProgression('| C |'), 'block');
+    expect(r.score.tracks[0].bars[0].voice2).toEqual(voice2);
+    expect(named(r.score.tracks[0].bars[0].beats)).toEqual(['C']);
+  });
+
   test('refusals return the same score with the reason', () => {
     const s = guitar();
     const three = writeProgression(s, at0, parseProgression('| C D E |'), 'block');

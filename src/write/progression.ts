@@ -224,8 +224,8 @@ function emptyEverywhere(score: EditScore, bi: number): boolean {
  * Write a typed progression into the cursor's track from bar `fromBar` (default: the
  * cursor's bar; `bars.length` appends). Chords are voiced on the track's tuning and
  * capo (bass tracks: the bass note) and played in `pattern`. Bars past the end are
- * added to every track with the key in force; meters, keys and tempo changes already
- * there stay; sections and repeats typed go on all tracks. Empty bars left after the
+ * added to every track with the key in force; meters, keys, tempo changes and a file's
+ * read-only second voice already there stay; sections and repeats typed go on all tracks. Empty bars left after the
  * progression at the end of the score (a blank template's) are removed. One op, so
  * one undo step.
  */
@@ -258,7 +258,8 @@ export function writeProgression(
     const s = barSpans(prog.bars[i], meters[i], heard);
     if (typeof s === 'string') return fail(score, cursor, `Bar ${first + i + 1}: ${s}`);
     spansPerBar.push(s);
-    heard = s[s.length - 1]?.chord ?? heard;
+    // An explicit N.C. (null) is a chord heard too: a hold after it stays silent.
+    if (s.length) heard = s[s.length - 1].chord;
   }
 
   // Voice every chord span together (so the hand moves as little as it can).
@@ -289,10 +290,8 @@ export function writeProgression(
     prog.bars.forEach((pb, i) => {
       const bi = first + i;
       let bar: EditBar = bars[bi];
-      if (ti === c.track) {
-        const { voice2: _v2, ...rest } = bar;
-        bar = { ...rest, beats: written[i].beats };
-      }
+      // A file's second voice is read-only and stays (the meter, which it fills, is unchanged).
+      if (ti === c.track) bar = { ...bar, beats: written[i].beats };
       if (pb.section) bar = { ...bar, section: { marker: bar.section?.marker ?? '', text: pb.section } };
       if (pb.repeatStart) bar = { ...bar, repeatStart: true };
       if (pb.repeatEnd) bar = { ...bar, repeatEnd: pb.repeatEnd };
