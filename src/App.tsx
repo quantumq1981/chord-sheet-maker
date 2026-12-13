@@ -24,6 +24,7 @@ import {
   isPdfFormat,
   isPowerTabFormat,
   isMidiFormat,
+  isAudioFormat,
   asSourceFormat,
 } from './ingest/sniffFormat';
 import type { SourceFormat } from './ingest/sniffFormat';
@@ -91,6 +92,8 @@ import { droppedSummary, fromAlphaTab } from './write/fromAlphaTab';
 import { editToGpBytes } from './write/toAlphaTex';
 import { midiImportSummary, midiToEditScore, planMidi, type MidiPartChoice, type MidiPlan } from './write/midiFile';
 import MidiImportSheet from './write/MidiImportSheet';
+import AudioImportSheet, { type AudioPick } from './write/AudioImportSheet';
+import { audioSummary, type AudioReadResult } from './audio/notesFromAudio';
 import { EDIT_HANDOFF_KEY, EDIT_HANDOFF_PARAM, editSeed, parseEditEnvelope, senderName } from './shell/editHandoff';
 import type { Cursor, EditScore } from './write/model';
 import LibraryPlace from './library/LibraryPlace';
@@ -708,6 +711,7 @@ export default function App() {
   const setFileRef = useRef<string | null>(null);
   // Open MIDI as tab: the file waits here while its parts and tunings are chosen.
   const [midiPick, setMidiPick] = useState<{ plan: MidiPlan; bytes: Uint8Array; stem: string } | null>(null);
+  const [audioPick, setAudioPick] = useState<AudioPick | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const alphaTabApiRef = useRef<alphaTabNS.AlphaTabApi | null>(null);
@@ -992,6 +996,12 @@ export default function App() {
       const arrayBuffer = await file.arrayBuffer();
       const bytes = new Uint8Array(arrayBuffer);
       const detected = sniffFormatFromBytes(bytes, file.name);
+
+      if (isAudioFormat(detected)) {
+        // ── Recording path (W6 part 2): listen, then tempo / meter / tuning (AudioImportSheet → openAudio) ──
+        setAudioPick({ bytes: arrayBuffer, stem: getBaseFilename(file.name) || 'Untitled' });
+        return;
+      }
 
       if (isMidiFormat(detected)) {
         // ── MIDI path (W3): choose parts and tunings first (MidiImportSheet → openMidi) ──
@@ -2255,6 +2265,13 @@ else{window.addEventListener('load',go,{once:true});}
     }
   }, [midiPick, loadFile, showExportError]);
 
+  // Open a recording as tab: the sheet made the score; it goes to Write as a new song.
+  const openAudio = useCallback((result: AudioReadResult) => {
+    setAudioPick(null);
+    setWriteSeed({ score: result.score, cursor: result.cursor, note: audioSummary(result), nonce: Date.now() });
+    setPlaceChoice('write');
+  }, []);
+
   // ── csm:edit:v1 (W3 part 3): a score or tab sent here to edit, opened with ?import=edit ──
   // Read and cleared once (a ref, so React's double effect run in dev can't read it twice).
   const editHandoffRead = useRef(false);
@@ -2467,7 +2484,7 @@ else{window.addEventListener('load',go,{once:true});}
             >
               <Icon name="open" size={36} />
               <span className="open-drop__title">Choose a file or drop it here</span>
-              <span className="open-drop__hint">Guitar Pro, Power Tab, MIDI, MusicXML, ChordPro or a chord chart. The type is read from the file itself.</span>
+              <span className="open-drop__hint">Guitar Pro, Power Tab, MIDI, MusicXML, ChordPro, a chord chart, or a recording (MP3, WAV, M4A). The type is read from the file itself.</span>
               <input type="file" accept={FILE_INPUT_ACCEPT} onChange={onFileInput} />
             </label>
             {appMode !== 'empty' && (
@@ -2479,7 +2496,8 @@ else{window.addEventListener('load',go,{once:true});}
               <summary>How it works</summary>
               <p>
                 Guitar Pro 3–8 and GPX, Power Tab, MIDI (read as tab: strings and frets are chosen for you),
-                MusicXML and MXL, ChordPro (.cho, .pro, .crd), Ultimate Guitar text, chords over words, and digital tab PDFs. Each file is drawn as notation, tab or a chord chart; Share sends
+                MusicXML and MXL, ChordPro (.cho, .pro, .crd), Ultimate Guitar text, chords over words, and digital tab PDFs. A recording of
+                one instrument (MP3, WAV, M4A) is listened to on this device and written as tab or chords in Write. Each file is drawn as notation, tab or a chord chart; Share sends
                 it on as a fake book to Chord Sheet Maker Pro, or as Guitar Pro, MIDI, MusicXML or ChordPro.
               </p>
             </details>
@@ -2787,6 +2805,7 @@ else{window.addEventListener('load',go,{once:true});}
       />
 
       <MidiImportSheet plan={midiPick?.plan ?? null} onCancel={() => setMidiPick(null)} onOpen={(c) => { void openMidi(c); }} />
+      <AudioImportSheet pick={audioPick} onCancel={() => setAudioPick(null)} onOpen={openAudio} />
       <Sheet open={settingsOpen} title="Chart settings" placement="side" onClose={() => setSettingsOpen(false)}>
         {settingsGroups.map((g) => {
           let body: React.ReactNode = null;

@@ -169,3 +169,13 @@ Differences from the plan above, and why:
 - No step entry from the mic (a sung note at the cursor is not worth its false hits); no mic icon (a text toggle like
   MIDI keyboard, so icons.ts and Pro's icons.js stay in step).
 
+## As built — R1 recorded audio (2026-12-13)
+- As planned: Basic Pitch in a module worker, model under `public/models/basic-pitch/`, Open sniffs audio, an "Open a
+  recording as tab" sheet (Notes and chord names / Chords only, tempo, meter, tuning, capo) → Write as a new song.
+- Differences: no separate `fingerSequence` call: "notes" mode goes through `liveTake.recordTake` (which runs
+  `notesToBars`), so the take report and toast are the live take's. Chord names at bar / half bar (even meters) where
+  they change; "chords" mode writes a progression through `writeProgression`. A cleanup step (range, faint guesses,
+  overtones) was needed between the model and the tab. No "Read the recording in Tab Translator" button: the
+  handoff contract carries scores, not recordings; the sheet says it works best on one instrument.
+- Test fixture: Karplus–Strong plucks generated in the test (no binary WAV in the repo).
+- Details, numbers and gotchas: CLAUDE.md "Phase W6 part 2".

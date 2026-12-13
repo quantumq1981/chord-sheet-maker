@@ -1,6 +1,6 @@
 # Session Handoff — chord-sheet-maker
 
-## ▶ Start here (updated 2026-12-13, W6 part 1 live mic done; next: R1 recorded audio → tab)
+## ▶ Start here (updated 2026-12-13, W6 part 2 recorded audio → tab done; the fast-entry plan is complete)
 
 ### Now (2026-12-13): fast entry
 The owner found writing a basic progression slow and asked for an AI agent. Plan approved:
@@ -14,8 +14,10 @@ in all three repos). Device check pending: Type chords and Ask on iPhone/iPad Sa
 API's CORS for the SDK's `Authorization` header is the SDK's own supported browser path). **M1 live mic: done**
 (CLAUDE.md "Phase W6 part 1"; Write toolbar **Microphone** → single notes into the live take, Safari included).
 **Device check pending for the mic:** iPhone/iPad Safari — permission prompt, the play-and-record session (click
-audible with the ring switch on silent), and a guitar take's timing against the click (input latency). Next: R1
-recorded audio (Basic Pitch in a worker; check its size first).
+audible with the ring switch on silent), and a guitar take's timing against the click (input latency). **R1 recorded
+audio: done** (CLAUDE.md "Phase W6 part 2"; Open a WAV/MP3/M4A → "Open a recording as tab" → Write). **Device check
+pending:** iPhone/iPad Safari decoding from Files, the model's speed in a worker (WebGL via OffscreenCanvas, else CPU),
+a 5-minute recording's memory. Watch: tfjs must stay out of the main chunk (see CLAUDE.md).
 
 ### Earlier (2026-12-12): W4 Library done; device pass + Pro Phase 7
 
