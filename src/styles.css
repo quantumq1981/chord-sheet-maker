@@ -2306,6 +2306,15 @@ details.share-group > summary,
 .midi-pick__part .setting-row select { max-width: 60%; }
 .midi-pick__fit { margin: 0; font-size: 14px; color: var(--text-muted); }
 .midi-pick__fit--warn { color: var(--error-text); }
+.audio-pick__progress { display: flex; flex-direction: column; gap: var(--space-2); }
+.audio-pick__progress p { margin: 0; }
+.audio-pick__progress progress { width: 100%; height: 8px; accent-color: var(--brand); }
+.audio-pick__heard { margin: 0; font-size: 15px; }
+.audio-pick__mode { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.audio-pick__mode legend { padding: 0; margin-bottom: var(--space-1); font-weight: 600; }
+.audio-pick__mode label { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; }
+.audio-pick__mode input { width: 20px; height: 20px; accent-color: var(--brand); }
+@media (pointer: coarse) { .audio-pick__mode label { min-height: 44px; } }
 .midi-pick__actions { display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; position: sticky; bottom: 0; background: var(--chrome); padding-top: var(--space-2); }
 .midi-pick__actions .btn-quiet { border: 1px solid var(--line); background: var(--surface); }
 

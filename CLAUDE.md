@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-13 (W6 part 1 live mic: single notes into the live take, Safari too; W5 Type chords + Ask)
+Last updated: 2026-12-13 (W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
 
 ---
 
@@ -25,7 +25,7 @@ The family is **recognize → write → finish** (was "normalize" until 2026-12-
 
 **This repo is the family's score & tab editor (the "write" stage).** Design canvas:
 https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in (part 1 ✅ MIDI file import, Web MIDI step entry; part 2 ✅ live take; part 3 ✅ `csm:edit:v1` Edit in Chord Sheet Maker from TTP and Pro; follow-up ✅ MIDI part + tuning picker), W4 Library ✅ (songs + setlists), **W5 fast entry** (part 1 ✅ Type chords; part 2 ✅ Ask — an AI agent with the user's own
-Claude key), **W6 audio in** (part 1 ✅ live mic into the take; part 2 recorded files) — design `docs/superpowers/specs/2026-12-13-w5-fast-entry-design.md`
+Claude key), **W6 audio in** (part 1 ✅ live mic into the take; part 2 ✅ recorded files) — design `docs/superpowers/specs/2026-12-13-w5-fast-entry-design.md`
 (`docs/FAMILY-DESIGN.md` §5, W4 row added in all three repos 2026-12-12). **Session handoff (state, gotchas, open items, how to verify):
 `docs/SESSION-HANDOFF-AND-INTEGRATION.md` → "Start here".**
 
@@ -458,6 +458,47 @@ play, hum or sing **single notes** into the mic with the existing count-in; Stop
   permission, play-and-record session, real-guitar latency vs the click). **Not yet:** chords from the mic (R1 reads
   recorded files polyphonically), a latency calibration control.
 
+## ▶ Phase W6 part 2 — a recording opened as tab (2026-12-13)
+
+Why: the mic reads single notes live; a recording (a riff, a strummed song, one instrument) should open as tab too,
+chords included, still with no server. Open accepts MP3 / WAV / M4A (whatever the browser's decoder reads).
+- **Model:** `@spotify/basic-pitch` 1.0.1 (Apache-2.0; tfjs 3.21). The model (917 kB) is copied unchanged into
+  `public/models/basic-pitch/` with its LICENSE; a test pins it to the package's bytes. It runs in a **module worker**
+  (`src/audio/transcribeWorker.ts`, `vite.config.ts` `worker: { format: 'es' }`): chunk 1.04 MB (264 kB gz), loaded
+  only when a recording is opened; the main chunk grew ~15 kB. **Keep TensorFlow out of the page:** anything the page
+  imports must not import `basicPitch.ts` (`BP_SAMPLE_RATE` lives in `transcribeProtocol.ts` for that reason; importing
+  it from basicPitch put 900 kB of tfjs in the main chunk). **tfjs 3.21 bug:** WebGL fence polling reads `!window`,
+  which throws in a worker; the worker defines `window = undefined` first (typeof checks still see none). WebGL backend,
+  CPU fallback; headless Chromium (software GL) takes ~25 s for a 4 s clip.
+- **Pure core `src/audio/`** (`recorded.test.ts`, 17 tests incl. the real model in Node on Karplus–Strong plucks
+  (`__tests__/pluck.ts`, `bpModel.ts`): melody exact within 30 ms, strums named C G Am F, tempo 120; 20 mutations caught,
+  2 dead branches removed):
+  - `basicPitch.ts` `runBasicPitch` (onset 0.5, frame 0.3, min 7 frames ≈ 81 ms) → `HeardNote {start,end,midi,amp}` (s).
+  - `notesFromAudio.ts` `cleanNotes`: out of the track's range (open strings + capo … top string fret 24), faint
+    (< 0.5 × the 90th-percentile loudness), overtones (+12/19/24 over a note starting within 60 ms, ≤ 0.7× as loud).
+    `audioToEditScore(heard, {title,bpm,ts,tuning,capo,mode,pattern})`: the first note is bar 1 beat 1. **notes** = a take
+    through `liveTake.recordTake` (same grid, voice, fingering, ties, report as MIDI / live take) + chord names via
+    `ops.setChord` at each bar / half bar where the chord changes (a half with no beat starting on it gets none);
+    **chords** = a `Progression` (new chord / hold / N.C. before the first) → `progression.writeProgression` in a pattern.
+    Halves only in meters with an even numerator (`splitsInHalf`). `audioSummary` names only out-of-range notes
+    (overtones and faint guesses are the model's noise). `MAX_AUDIO_SECONDS` 300 (longer: the start, said in the sheet).
+  - `tempoGuess.ts`: onsets (starts within 40 ms merged, weighted by loudness) → 10 ms envelope → autocorrelation over
+    40–240 BPM × a log-normal preference around 110, then a least-squares fit of the onsets near the beats (fixes 118 → 120).
+  - `chordsFromNotes.ts`: pitch-class profile (time inside × loudness; ≥ half the strongest counts 1, < 0.1 dropped),
+    9 qualities, missing tone −0.6, root in the bass +0.5, a seventh needs its seventh ≥ 0.5, min score 2, slash chords,
+    family spelling (Bb C# Eb F# Ab).
+- **Browser:** `audioFile.ts` `decodeToMono` (OfflineAudioContext at 22 050 Hz; channels averaged), `transcribe` (worker,
+  AbortSignal, progress); `sniffFormat` → `{format:'audio'}` (RIFF/WAVE, ID3, MPEG/ADTS sync but not a UTF-16 BOM, ftyp,
+  OggS, fLaC, AIFF, CAF, WebM, or the extension). **`write/AudioImportSheet.tsx`** ("Open a recording as tab", side
+  sheet): progress while listening (Cancel stops the worker), then "Heard N notes (range) in m:ss", Write: Notes and
+  chord names / Chords only (+ Play chords as, remembered with Type chords' `csm:chords-pattern:v1`), Tempo (guessed,
+  editable), Meter, Tuning, Capo. App `openAudio` → Write seed (a new Library song) with the summary toast + Undo.
+- Checked in Chromium (vite preview) at 390 / 820 / 1366 with generated WAVs: melody → "Read 8 notes into 2 bars", tab
+  0 1 3 5 | 7 8 10 12 at 120; chords only → C G Am F; Cancel mid-listen; a broken .mp3 → the sentence; no overflow, no
+  console errors. **Device check pending:** iPhone/iPad Safari (decoding M4A/MP3 from Files, WebGL in a worker via
+  OffscreenCanvas or the CPU fallback's speed, memory on a 5-minute recording). **Not yet:** a pickup before bar 1, tempo
+  changes, more than one instrument (full mixes stay Tab Translator Pro's).
+
 ## ▶ Family chord grammar — third copy (2026-12-02)
 
 **Read `docs/CHORD-GRAMMAR.md` (byte-identical in TTP, CSMP and this repo) before touching how a chord NAME is read
@@ -505,7 +546,7 @@ src/
 ├── shell/                       Family shell: places, Share/Chart settings sheets, icons (pure models tested)
 ├── library/                     W4 Library: saved songs + setlists (model.ts pure, store.ts IndexedDB, LibraryPlace.tsx)
 ├── write/                       Write place (W2–W5): EditScore model, ops, fingering, MIDI in, Type chords (progression/voicing/patterns), transpose
-├── audio/                       W6 live mic: FFT, YIN pitch, framer, note tracker, analyser (pure); micInput.ts = getUserMedia + worklet
+├── audio/                       W6 audio in: live mic (FFT, YIN, tracker; micInput.ts) and recordings (Basic Pitch worker, tempo, chords, notesFromAudio)
 ├── agent/                       W5 Ask: Claude tool use over the Write ops (commands, tools, summary, agent loop pure; client.ts = SDK)
 ├── styles.css                   UI + print media styles
 ├── models/

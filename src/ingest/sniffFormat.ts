@@ -28,6 +28,7 @@ export type DetectedFormat =
   | { format: 'guitarpro'; version: string }
   | { format: 'powertab' }
   | { format: 'midi' }
+  | { format: 'audio' }
   | { format: 'pdf' }
   | { format: 'unknown' };
 
@@ -45,6 +46,28 @@ const PTB_MAGIC = [0x70, 0x74, 0x61, 0x62] as const;
 
 function hasMidiMagic(bytes: Uint8Array): boolean {
   return bytes.length >= 4 && bytes[0] === 0x4d && bytes[1] === 0x54 && bytes[2] === 0x68 && bytes[3] === 0x64;
+}
+
+const AUDIO_EXTENSIONS = new Set(['mp3', 'wav', 'wave', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'flac', 'aif', 'aiff', 'caf', 'webm']);
+
+const ascii = (bytes: Uint8Array, at: number, text: string) =>
+  bytes.length >= at + text.length && [...text].every((ch, i) => bytes[at + i] === ch.charCodeAt(0));
+
+/** A recording: WAV, MP3 (ID3 tag or MPEG frame), AAC (ADTS), M4A/MP4 (ftyp), Ogg, FLAC, AIFF, CAF, WebM. */
+export function hasAudioMagic(bytes: Uint8Array): boolean {
+  if (ascii(bytes, 0, 'RIFF') && ascii(bytes, 8, 'WAVE')) return true;
+  if (ascii(bytes, 0, 'FORM') && (ascii(bytes, 8, 'AIFF') || ascii(bytes, 8, 'AIFC'))) return true;
+  if (ascii(bytes, 0, 'ID3') || ascii(bytes, 0, 'OggS') || ascii(bytes, 0, 'fLaC') || ascii(bytes, 0, 'caff')) return true;
+  if (ascii(bytes, 4, 'ftyp')) return true;
+  if (bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return true;
+  // Frame sync (11 set bits). FF FE / FF FF are a UTF-16 byte-order mark, and a bitrate
+  // index of 1111 is invalid, so text files are not taken for audio.
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] < 0xfe && (bytes[2] & 0xf0) !== 0xf0) {
+    const b = bytes[1];
+    if ((b & 0xf6) === 0xf0) return true; // ADTS (AAC)
+    if ((b & 0xe0) === 0xe0 && (b & 0x06) !== 0 && (b & 0x18) !== 0x08) return true; // MPEG audio frame
+  }
+  return false;
 }
 
 function hasPtbMagic(bytes: Uint8Array): boolean {
@@ -159,6 +182,11 @@ export function sniffFormatFromBytes(bytes: Uint8Array, filename = ''): Detected
     return { format: 'midi' };
   }
 
+  // 1d. A recording (read as tab by audio/notesFromAudio.ts after the Basic Pitch model)
+  if (hasAudioMagic(bytes) || AUDIO_EXTENSIONS.has(ext)) {
+    return { format: 'audio' };
+  }
+
   // 1b. PDF magic bytes or .pdf extension → needs async text extraction in caller
   if (hasPdfMagic(bytes) || ext === 'pdf') {
     return { format: 'pdf' };
@@ -266,6 +294,10 @@ export function isPdfFormat(detected: DetectedFormat): boolean {
 
 export function isMidiFormat(detected: DetectedFormat): boolean {
   return detected.format === 'midi';
+}
+
+export function isAudioFormat(detected: DetectedFormat): boolean {
+  return detected.format === 'audio';
 }
 
 export function isPowerTabFormat(detected: DetectedFormat): boolean {

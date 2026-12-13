@@ -33,6 +33,8 @@ export default defineConfig({
       },
     },
   ],
+  // The Basic Pitch worker (src/audio/transcribeWorker.ts) is an ES module worker.
+  worker: { format: 'es' },
   build: {
     target: 'esnext',
     rollupOptions: {
