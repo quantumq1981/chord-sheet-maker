@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-13 (W5 part 2 Ask: plain English → the same validated edits, with the user's own Claude key; W5 part 1 Type chords)
+Last updated: 2026-12-13 (W6 part 1 live mic: single notes into the live take, Safari too; W5 Type chords + Ask)
 
 ---
 
@@ -25,7 +25,7 @@ The family is **recognize → write → finish** (was "normalize" until 2026-12-
 
 **This repo is the family's score & tab editor (the "write" stage).** Design canvas:
 https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in (part 1 ✅ MIDI file import, Web MIDI step entry; part 2 ✅ live take; part 3 ✅ `csm:edit:v1` Edit in Chord Sheet Maker from TTP and Pro; follow-up ✅ MIDI part + tuning picker), W4 Library ✅ (songs + setlists), **W5 fast entry** (part 1 ✅ Type chords; part 2 ✅ Ask — an AI agent with the user's own
-Claude key), **W6 audio in** (live mic first, then recorded files) — design `docs/superpowers/specs/2026-12-13-w5-fast-entry-design.md`
+Claude key), **W6 audio in** (part 1 ✅ live mic into the take; part 2 recorded files) — design `docs/superpowers/specs/2026-12-13-w5-fast-entry-design.md`
 (`docs/FAMILY-DESIGN.md` §5, W4 row added in all three repos 2026-12-12). **Session handoff (state, gotchas, open items, how to verify):
 `docs/SESSION-HANDOFF-AND-INTEGRATION.md` → "Start here".**
 
@@ -421,6 +421,43 @@ open score.
   no console errors. **Not yet:** a run with a real key (owner), device check (iPhone/iPad Safari keyboard in the
   sheet). Seen: AlphaTab draws a chord name and a section name at bar 1 on top of each other (also with Type chords).
 
+## ▶ Phase W6 part 1 — live mic into the take (2026-12-13)
+
+Why: a live take needed Web MIDI, and **Safari has none** — on iPhone/iPad nothing could be played in. Now anyone can
+play, hum or sing **single notes** into the mic with the existing count-in; Stop writes them through the SAME
+`recordTake` (grid, one voice, fingering, ties, report toast). The audio code only produces `TakeEvent`s.
+- **Pure core `src/audio/`** (`mic.test.ts` 31 tests + `shell/__tests__/audioSession.test.ts` 3; 14 mutations, all caught):
+  - `fft.ts` radix-2 complex FFT (power-of-two sizes, else a sentence).
+  - `pitch.ts` — YIN with an FFT cross-correlation difference function ("fast YIN", ~0.4 ms a 2048 frame, ~0.9 ms
+    a 4096), cumulative-mean normalisation, threshold 0.15, parabolic interpolation. `pitchRange(tuning, capo, sr)`:
+    open strings + capo − 1 … top string fret 24 + 1; frame = two periods of the lowest note, power of two 1024–4096
+    (guitar 2048, bass 4096 at 48 kHz); `HOP` 512. Within 0.03 cents on steady tones E1…E6.
+  - `framer.ts` — overlapping frames with exact context frame indices; a block that doesn't follow on starts afresh.
+  - `noteTracker.ts` — monophonic state machine (rules in its header): adaptive gate (≥ −54 dBFS), attack = +6 dB,
+    **confirmed** 4 frames later (level still ≥ 1.5× pre-attack) **and** a stable pitch (3 frames, clarity ≥ 0.8,
+    within 0.6 st) from frames past `settle` — so a click or knock is never a note and a re-pluck is two notes; legato
+    change ≥ 0.75 st without an attack (never an octave jump: YIN's octave error); release = 2 frames under the gate or
+    24 dB under the peak; notes < 50 ms dropped (the note-on is sent only once it has lasted that long). Times are when
+    the note STARTED (the attack frame), not when it was recognised.
+  - `analyser.ts` — blocks → framer → level (over one period of the lowest note; a hop is shorter than a bass period and
+    its rms swings with the phase) + pitch → tracker. `toMs(frame)` injected, so the whole path is headless; the e2e test
+    goes synthesised plucks → events → `recordTake` → `4:64 4:65 4:67 4:69`, onsets within 15 ms.
+- **Browser `micInput.ts`**: `hasMicrophone()`, `connectMicrophone({tuning, capo, onEvent})` — getUserMedia with echo
+  cancellation / noise suppression / auto gain **off**, AudioWorklet tap (Blob URL module, 1024-sample blocks +
+  `currentFrame`; ScriptProcessor fallback), capture-side time mapping (performance.now() − currentTime, smallest seen,
+  minus the track's reported `latency`), `micErrorSentence`. **`audioSession.ts`**: counted `claimRecord`/`releaseRecord`
+  — `play-and-record` wins over `playback` while held (iOS: playback would keep the mic out).
+- **`metronome.ts`**: optional `ctx` (the mic's — one clock; not closed on stop, so queued clicks are stopped) and
+  `sound: 'noise'` (unpitched ticks: the beeps are A6/D6, on a guitar's neck); `outputOffsetMs`, `newAudioContext`.
+- **UI (Write)**: toolbar **Microphone** toggle (wherever getUserMedia exists); a line with a level meter and "hearing A3";
+  the Live take group shows with the MIDI keyboard **or** the mic; Stop flushes a sounding note; the mic follows the
+  cursor track's tuning + capo; leaving Write stops it. No step entry from the mic.
+- Checked in Chromium (vite preview) at 390 / 820 / 1366 with a fake getUserMedia (OscillatorNodes scheduled from
+  `data-take-start`): "hearing E4" during the take, toast "Recorded 4 notes into 1 bar.", bar `4:64 4:65 4:67 4:69`;
+  permission refused → the sentence; no overflow, no console errors. **Device check pending** (iPhone/iPad Safari:
+  permission, play-and-record session, real-guitar latency vs the click). **Not yet:** chords from the mic (R1 reads
+  recorded files polyphonically), a latency calibration control.
+
 ## ▶ Family chord grammar — third copy (2026-12-02)
 
 **Read `docs/CHORD-GRAMMAR.md` (byte-identical in TTP, CSMP and this repo) before touching how a chord NAME is read
@@ -468,6 +505,7 @@ src/
 ├── shell/                       Family shell: places, Share/Chart settings sheets, icons (pure models tested)
 ├── library/                     W4 Library: saved songs + setlists (model.ts pure, store.ts IndexedDB, LibraryPlace.tsx)
 ├── write/                       Write place (W2–W5): EditScore model, ops, fingering, MIDI in, Type chords (progression/voicing/patterns), transpose
+├── audio/                       W6 live mic: FFT, YIN pitch, framer, note tracker, analyser (pure); micInput.ts = getUserMedia + worklet
 ├── agent/                       W5 Ask: Claude tool use over the Write ops (commands, tools, summary, agent loop pure; client.ts = SDK)
 ├── styles.css                   UI + print media styles
 ├── models/

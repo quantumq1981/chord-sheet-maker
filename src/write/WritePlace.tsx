@@ -20,6 +20,7 @@ import { claimPlayback, releasePlayback } from '../shell/audioSession';
 import type { AlphaTabUiSettings } from '../types/alphatab';
 import { BEND_PRESETS, bendLabel, presetOf, type BendPresetId } from './bend';
 import { connectMidiInput, hasWebMidi, type MidiConnection } from './midiInput';
+import { connectMicrophone, hasMicrophone, type MicConnection } from '../audio/micInput';
 import { enterPitches, type StepLength } from './stepEntry';
 import { recordTake, takeSummary, tempoAt, type TakeEvent } from './liveTake';
 import { startMetronome, takePosition, type Metronome } from './metronome';
@@ -178,6 +179,10 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
   const midiAvailable = useMemo(() => hasWebMidi(), []);
   const [midi, setMidi] = useState<{ state: 'off' | 'connecting' | 'on'; devices: string[]; held: number[] }>({ state: 'off', devices: [], held: [] });
   const midiRef = useRef<MidiConnection | null>(null);
+  // ─── Microphone (W6 part 1: single notes into a live take; every browser with getUserMedia) ───
+  const micAvailable = useMemo(() => hasMicrophone(), []);
+  const [mic, setMic] = useState<{ state: 'off' | 'connecting' | 'on'; midi: number | null; level: number }>({ state: 'off', midi: null, level: 0 });
+  const micRef = useRef<MicConnection | null>(null);
   // The length a played note gets when it lands on a rest: the last length key pressed.
   const [stepLen, setStepLen] = useState<StepLength>({ dur: 4, dots: 0 });
   const stepLenRef = useRef(stepLen);
@@ -327,9 +332,33 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
       setMessage({ text: /denied|not allowed|security/i.test(text) ? 'MIDI access was not allowed. Allow it in the browser\'s site settings to play notes in.' : text, error: true });
     }
   }, []);
+  const stopMic = useCallback(() => {
+    micRef.current?.stop();
+    micRef.current = null;
+    setMic({ state: 'off', midi: null, level: 0 });
+  }, []);
+  const startMic = useCallback(async () => {
+    const h = historyRef.current;
+    const tr = h ? h.present.score.tracks[clampCursor(h.present.score, h.present.cursor).track] : undefined;
+    setMic((m) => ({ ...m, state: 'connecting' }));
+    try {
+      micRef.current = await connectMicrophone({
+        tuning: tr?.tuning ?? [40, 45, 50, 55, 59, 64],
+        capo: tr?.capo ?? 0,
+        // Notes only count while a take records; the readout shows them either way.
+        onEvent: (e) => { if (recordingRef.current) takeEventsRef.current.push(e); },
+      });
+      setMic((m) => ({ ...m, state: 'on' }));
+    } catch (e) {
+      micRef.current = null;
+      setMic({ state: 'off', midi: null, level: 0 });
+      setMessage({ text: e instanceof Error ? e.message : String(e), error: true });
+    }
+  }, []);
   const cancelTake = useCallback(() => {
     // Keys still held when the take ends must not become a step-entry chord on release.
     midiRef.current?.resetChord();
+    micRef.current?.flush(performance.now());
     metroRef.current?.stop();
     metroRef.current = null;
     recordingRef.current = false;
@@ -344,7 +373,10 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     const bpm = tempoAt(h.present.score, c.track, c.bar);
     takeEventsRef.current = [];
     midiRef.current?.resetChord();
-    const metro = startMetronome({ ts, bpm, countInBars: 1, click: clickOn });
+    micRef.current?.flush(performance.now());
+    // With the mic on, the click runs on the mic's context (one clock) and is an unpitched tick.
+    const micCtx = micRef.current?.ctx;
+    const metro = startMetronome({ ts, bpm, countInBars: 1, click: clickOn, ctx: micCtx, sound: micCtx ? 'noise' : 'beep' });
     metroRef.current = metro;
     recordingRef.current = true;
     setTake({ ts, bpm, startMs: metro.startMs, bar: 0, beat: 1, at: { track: c.track, bar: c.bar } });
@@ -352,6 +384,8 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
   const stopTake = useCallback(() => {
     const stopMs = performance.now();
     const t = take;
+    // A note still sounding at Stop ends there.
+    for (const e of micRef.current?.flush(stopMs) ?? []) if (recordingRef.current) takeEventsRef.current.push(e);
     const events = takeEventsRef.current;
     cancelTake();
     const h = historyRef.current;
@@ -374,7 +408,25 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
 
   // Leaving Write (or the page) lets the keyboard go.
   useEffect(() => { if (!active && midiRef.current) { cancelTake(); stopMidi(); } }, [active, stopMidi, cancelTake]);
-  useEffect(() => () => { metroRef.current?.stop(); midiRef.current?.disconnect(); }, []);
+  useEffect(() => { if (!active && micRef.current) { cancelTake(); stopMic(); } }, [active, stopMic, cancelTake]);
+  useEffect(() => () => { metroRef.current?.stop(); midiRef.current?.disconnect(); micRef.current?.stop(); }, []);
+  // The mic listens for the cursor track's range (tuning + capo).
+  const micTrack = score?.tracks[cursor.track];
+  const micRangeKey = micTrack ? `${micTrack.tuning.join(',')}|${micTrack.capo}` : '';
+  useEffect(() => {
+    if (mic.state === 'on' && micTrack && !recordingRef.current) micRef.current?.setRange(micTrack.tuning, micTrack.capo);
+  }, [mic.state, micRangeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The readout: the note heard and the level, ~12 times a second.
+  useEffect(() => {
+    if (mic.state !== 'on') return;
+    const id = window.setInterval(() => {
+      const r = micRef.current?.current();
+      if (!r) return;
+      const level = Math.min(1, Math.max(0, (20 * Math.log10(Math.max(r.level, 1e-5)) + 60) / 54));
+      setMic((m) => (m.midi === r.midi && Math.abs(m.level - level) < 0.04 ? m : { ...m, midi: r.midi, level }));
+    }, 80);
+    return () => window.clearInterval(id);
+  }, [mic.state]);
 
   const typeDigit = useCallback((d: number) => {
     const { fret, entry } = typeFretDigit(entryRef.current, d, Date.now());
@@ -713,6 +765,14 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
               {midi.state === 'connecting' ? 'Connecting…' : 'MIDI keyboard'}
             </button>
           )}
+          {micAvailable && (
+            <button type="button" className={`btn-quiet write-midi write-mic${mic.state === 'on' ? ' write-midi--on' : ''}`}
+              aria-pressed={mic.state === 'on'} disabled={mic.state === 'connecting'}
+              title={mic.state === 'on' ? 'Stop listening to the microphone' : 'Play or sing single notes into the microphone'}
+              onClick={() => (mic.state === 'on' ? (cancelTake(), stopMic()) : void startMic())}>
+              {mic.state === 'connecting' ? 'Connecting…' : 'Microphone'}
+            </button>
+          )}
           <button type="button" className="btn-quiet write-ask" title="Ask Claude to write or change the tab, in plain words"
             onClick={() => setAskSheet(true)}>Ask</button>
           <button type="button" className="btn-quiet write-chords" title="Type a chord progression; it is written as tab"
@@ -784,7 +844,13 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
               {midi.held.length > 0 && ` · holding ${midi.held.map(midiName).join(' ')}`}
             </p>
           )}
-          {midi.state === 'on' && (
+          {mic.state === 'on' && (
+            <p className="write-pad__midi write-mic__line" aria-live="off">
+              <span className="write-mic__meter" aria-hidden="true"><span style={{ width: `${Math.round(mic.level * 100)}%` }} /></span>
+              {`Microphone · ${mic.midi !== null ? `hearing ${midiName(mic.midi)}` : 'listening'} · single notes; headphones keep the click out of the take`}
+            </p>
+          )}
+          {(midi.state === 'on' || mic.state === 'on') && (
             <div className="write-take" role="group" aria-label="Live take">
               {take ? (
                 <>
@@ -798,7 +864,7 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
                 </>
               ) : (
                 <>
-                  <button type="button" className="btn-quiet write-take__rec" disabled={!midi.devices.length}
+                  <button type="button" className="btn-quiet write-take__rec" disabled={!midi.devices.length && mic.state !== 'on'}
                     title="A bar of clicks, then play: Stop writes the take from this bar on"
                     onClick={startTake}>
                     <span className="write-take__dot" aria-hidden="true" /> Record from bar {cursor.bar + 1}

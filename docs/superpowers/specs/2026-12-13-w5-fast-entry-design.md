@@ -152,3 +152,20 @@ Differences from the plan above, and why:
 - **No `set_chord` tool**: chord names are written with write_chords (a beat index means nothing to the model).
 - **Stop discards the run**; an error after some changes keeps them (one undo step, the toast names the problem).
 - Transpose moves frets (shapes stay); for chord charts the prompt tells Claude to write the chords again in the new key.
+
+## As built — M1 live mic (2026-12-13)
+
+Differences from the plan above, and why:
+- **Level over one period of the lowest note**, not one hop: a 512-sample hop is shorter than a bass period, and its
+  rms swung with the waveform's phase (a bass line came out as 11 notes instead of 4 before this).
+- **Attacks are confirmed, not trusted**: the level must still be ≥ 1.5× the pre-attack level 4 frames later and a
+  stable pitch must come from frames after the attack — so the take's click (now an unpitched noise tick when the mic
+  is on) and knocks never become notes, and a re-plucked note is two notes.
+- **The click shares the mic's AudioContext** (one clock); scheduled-ahead clicks are stopped on Stop because that
+  context is not closed with the metronome.
+- **Input times use the capture side**: offset = performance.now() − currentTime (smallest seen) − the track's
+  reported input latency; the click's `startMs` keeps the output side (getOutputTimestamp). The difference between the
+  two is the output latency, which is exactly what a player hearing the click adds.
+- No step entry from the mic (a sung note at the cursor is not worth its false hits); no mic icon (a text toggle like
+  MIDI keyboard, so icons.ts and Pro's icons.js stay in step).
+
