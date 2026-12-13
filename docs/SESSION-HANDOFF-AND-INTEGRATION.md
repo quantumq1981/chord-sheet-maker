@@ -1,6 +1,6 @@
 # Session Handoff — chord-sheet-maker
 
-## ▶ Start here (updated 2026-12-13, W5 Type chords + Ask done; next: W6 audio in — live mic first)
+## ▶ Start here (updated 2026-12-13, W6 part 1 live mic done; next: R1 recorded audio → tab)
 
 ### Now (2026-12-13): fast entry
 The owner found writing a basic progression slow and asked for an AI agent. Plan approved:
@@ -11,7 +11,11 @@ roadmap's FastAPI/Demucs/music21 backend was not adopted (zero-server rule; the 
 MusicXML). **FAMILY-DESIGN.md §5 gained W5/W6 rows here — copy the same rows into TTP and Pro** (the file is identical
 in all three repos). Device check pending: Type chords and Ask on iPhone/iPad Safari (textarea in a bottom sheet).
 **Owner check pending for Ask: one run with a real Claude API key** (only a scripted API was used here; the real
-API's CORS for the SDK's `Authorization` header is the SDK's own supported browser path). Next: M1 live mic.
+API's CORS for the SDK's `Authorization` header is the SDK's own supported browser path). **M1 live mic: done**
+(CLAUDE.md "Phase W6 part 1"; Write toolbar **Microphone** → single notes into the live take, Safari included).
+**Device check pending for the mic:** iPhone/iPad Safari — permission prompt, the play-and-record session (click
+audible with the ring switch on silent), and a guitar take's timing against the click (input latency). Next: R1
+recorded audio (Basic Pitch in a worker; check its size first).
 
 ### Earlier (2026-12-12): W4 Library done; device pass + Pro Phase 7
 

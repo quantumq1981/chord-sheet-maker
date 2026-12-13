@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Edit(src/shell/audioSession.ts)",
+      "Read(src/shell/audioSession.ts)"
+    ]
+  }
+}
