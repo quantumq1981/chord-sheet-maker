@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-12 (W4 Library: songs, setlists, Play set, backup)
+Last updated: 2026-12-13 (W4 Library + phone fixes: set bar, scroll per place, toasts, touch targets)
 
 ---
 
@@ -324,6 +324,10 @@ Design: `docs/superpowers/specs/2026-12-12-w4-library-design.md`; plan: `docs/su
   in a follow-up (2026-12-12): Restore's skipped/setlist counts, dates compared as times, the Songs count while a
   delete is written (`LibraryPlace.test.tsx`), `writeFailed` vs `available`. Each mutation-checked.
   Checked in Chromium (vite preview) at 390 / 820 / 1366: the whole flow above, migration, no overflow, no errors.
+- **Phone fixes (2026-12-13, from the iPhone run):** the set bar is sticky (AlphaTab's player cursor scrolls the page to
+  the score after a load, which hid it); each place keeps its own scroll position (`placeScrollRef`, layout effects; a
+  new file opens Chart at its top); no pull-to-refresh (`overscroll-behavior-y: none`); toasts `width: max-content`
+  (fixed + `left: 50%` only had half the screen); `.btn-primary` in the 44 px touch rule. Guard `phoneFit.test.ts`.
 - **Not yet:** device check (iPhone/iPad Safari: IndexedDB, file picker for Restore, eviction after weeks unused);
   sync between devices; per-song notes in setlists. FAMILY-DESIGN §1 Library line and §5 W4 row: done in all three repos.
 
