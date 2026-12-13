@@ -149,6 +149,19 @@ describe('recorded notes into a score', () => {
     expect(() => audioToEditScore([n(20, 0, 1)], opts())).toThrow('Nothing the track can play was heard in the recording.');
     expect(() => audioToEditScore([n(60, 0, 1)], opts({ mode: 'chords' }))).toThrow('No chords were heard');
   });
+  test('past 256 bars: the ending is left out and said, in both modes', () => {
+    // 2/4 at 120 BPM is 1 s a bar: 300 one-a-bar notes need 300 bars.
+    const long = Array.from({ length: 300 }, (_, i) => n(i % 2 ? 64 : 67, i, i + 0.9));
+    const r = audioToEditScore(long, opts({ ts: { num: 2, den: 4 } }));
+    expect(r).toMatchObject({ bars: 256, notes: 256, pastEnd: 44 });
+    expect(audioSummary(r)).toContain('Only the first 256 bars fit: 44 notes after them were left out.');
+    const strums = Array.from({ length: 300 }, (_, i) => chord(i % 2 ? [43, 47, 50] : [48, 52, 55], i, i + 0.9)).flat();
+    const c = audioToEditScore(strums, opts({ ts: { num: 2, den: 4 }, mode: 'chords' }));
+    expect(c.bars).toBe(256);
+    expect(c.pastEnd).toBe(44 * 3);
+    expect(audioSummary(c)).toContain('Only the first 256 bars fit: 132 notes after them were left out.');
+    expect(audioToEditScore(long.slice(0, 10), opts({ ts: { num: 2, den: 4 } })).pastEnd).toBe(0);
+  });
   test('the summary names what the cleanup left out', () => {
     const r = audioToEditScore([n(64, 0, 0.5), n(76, 0, 0.5, 0.4), n(20, 0.5, 1)], opts());
     expect(audioSummary(r)).toBe("Read 1 note into 1 bar. Also left out: 1 note out of the track's range.");

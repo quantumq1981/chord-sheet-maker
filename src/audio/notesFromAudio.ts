@@ -115,6 +115,8 @@ export interface AudioReadResult {
   /** Chord names written. */
   chords: number;
   clean: CleanReport;
+  /** Notes starting after the last bar a score may hold (MAX_TAKE_BARS), left out. */
+  pastEnd: number;
   /** The take's own report ("notes" mode). */
   take?: TakeReport;
 }
@@ -168,12 +170,17 @@ function chordsPerSlot(notes: HeardNote[], start: number, bars: number, o: Audio
 export function audioToEditScore(heard: readonly HeardNote[], o: AudioReadOptions): AudioReadResult {
   const bad = checkOptions(o);
   if (bad) throw new Error(bad);
-  const { notes, report: clean } = cleanNotes(heard, trackRange(o.tuning, o.capo));
-  if (!notes.length) {
+  const { notes: cleaned, report: clean } = cleanNotes(heard, trackRange(o.tuning, o.capo));
+  if (!cleaned.length) {
     throw new Error(heard.length ? 'Nothing the track can play was heard in the recording.' : 'No notes were heard in the recording.');
   }
-  const start = notes[0].start;
+  const start = cleaned[0].start;
   const cursor: Cursor = { track: 0, bar: 0, beat: 0, string: 0 };
+  // At most MAX_TAKE_BARS bars (a long recording at a fast tempo or in a short meter can
+  // need more): notes starting after them are left out and counted, never silently.
+  const capEnd = start + MAX_TAKE_BARS * barSeconds(o.ts, o.bpm);
+  const notes = cleaned.filter((n) => n.start < capEnd).map((n) => ({ ...n, end: Math.min(n.end, capEnd) }));
+  const pastEnd = cleaned.length - notes.length;
   const lastEnd = Math.max(...notes.map((n) => n.end));
   const barsHeard = Math.min(MAX_TAKE_BARS, Math.max(1, Math.ceil((lastEnd - start) / barSeconds(o.ts, o.bpm) - 1e-6)));
 
@@ -191,7 +198,7 @@ export function audioToEditScore(heard: readonly HeardNote[], o: AudioReadOption
     const r = writeProgression(blank(o), cursor, { bars: progBars, errors: [] }, o.pattern, 0);
     if (r.error) throw new Error(r.error);
     const named = r.score.tracks[0].bars.reduce((k, bar) => k + bar.beats.filter((b) => b.chord && b.chord !== 'N.C.').length, 0);
-    return { score: r.score, cursor: { ...cursor }, mode: 'chords', bars: r.score.tracks[0].bars.length, notes: 0, chords: named, clean };
+    return { score: r.score, cursor: { ...cursor }, mode: 'chords', bars: r.score.tracks[0].bars.length, notes: 0, chords: named, clean, pastEnd };
   }
 
   // Notes: a take whose first downbeat is the first note.
@@ -225,14 +232,16 @@ export function audioToEditScore(heard: readonly HeardNote[], o: AudioReadOption
       chords++;
     });
   });
-  return { score, cursor: { ...cursor }, mode: 'notes', bars: take.report.bars, notes: take.report.notes, chords, clean, take: take.report };
+  return { score, cursor: { ...cursor }, mode: 'notes', bars: take.report.bars, notes: take.report.notes, chords, clean, pastEnd, take: take.report };
 }
 
 /** One line for the toast. */
 export function audioSummary(r: AudioReadResult): string {
   // Overtones and faint guesses are the model's noise, not the player's notes: not named.
   const n = r.clean.outOfRange;
-  const heard = n ? ` Also left out: ${n} note${n === 1 ? '' : 's'} out of the track's range.` : '';
+  const range = n ? ` Also left out: ${n} note${n === 1 ? '' : 's'} out of the track's range.` : '';
+  const past = r.pastEnd ? ` Only the first ${MAX_TAKE_BARS} bars fit: ${r.pastEnd} note${r.pastEnd === 1 ? '' : 's'} after them ${r.pastEnd === 1 ? 'was' : 'were'} left out.` : '';
+  const heard = range + past;
   if (r.mode === 'chords') {
     return `Read ${r.chords} chord${r.chords === 1 ? '' : 's'} into ${r.bars} bar${r.bars === 1 ? '' : 's'}.${heard}`;
   }

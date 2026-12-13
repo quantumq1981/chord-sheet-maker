@@ -481,7 +481,7 @@ chords included, still with no server. Open accepts MP3 / WAV / M4A (whatever th
     `ops.setChord` at each bar / half bar where the chord changes (a half with no beat starting on it gets none);
     **chords** = a `Progression` (new chord / hold / N.C. before the first) → `progression.writeProgression` in a pattern.
     Halves only in meters with an even numerator (`splitsInHalf`). `audioSummary` names only out-of-range notes
-    (overtones and faint guesses are the model's noise). `MAX_AUDIO_SECONDS` 300 (longer: the start, said in the sheet).
+    (overtones and faint guesses are the model's noise). `MAX_AUDIO_SECONDS` 300 (longer: the start, said in the sheet); at most 256 bars (`MAX_TAKE_BARS`): notes after them are counted in `pastEnd` and named in the toast (Codex P2 on #273).
   - `tempoGuess.ts`: onsets (starts within 40 ms merged, weighted by loudness) → 10 ms envelope → autocorrelation over
     40–240 BPM × a log-normal preference around 110, then a least-squares fit of the onsets near the beats (fixes 118 → 120).
   - `chordsFromNotes.ts`: pitch-class profile (time inside × loudness; ≥ half the strongest counts 1, < 0.1 dropped),
