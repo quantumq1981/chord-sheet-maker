@@ -12,6 +12,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@coderline/alphatab": "^1.8.2",
     "@coderline/alphatab-vite": "^1.8.2",
     "jspdf": "^2.5.2",

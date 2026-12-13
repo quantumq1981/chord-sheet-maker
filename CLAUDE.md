@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-13 (W5 part 1 Type chords: typed progressions → voiced tab in one step; W5/W6 plan: Ask agent, audio in)
+Last updated: 2026-12-13 (W5 part 2 Ask: plain English → the same validated edits, with the user's own Claude key; W5 part 1 Type chords)
 
 ---
 
@@ -24,7 +24,7 @@ The family is **recognize → write → finish** (was "normalize" until 2026-12-
 - **Shared design rules — `docs/FAMILY-DESIGN.md`** (the same file in all three repos; change all three together). One name per thing (Open · Chart · Listen/Write/Perform · Library, Share, Chart settings, chord sheet, toasts), two themes with one brand orange (Desk `#b8350f` / Stage `#ff6b35`), Share-sheet order, the cross-repo order of work and a checklist for every UI change. Family design canvas: https://claude.ai/artifact/V6cspD2hdxLg4nRr7UEy3Q (private). **Before any UI work in this repo, read it and check the change against the other two apps.**
 
 **This repo is the family's score & tab editor (the "write" stage).** Design canvas:
-https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in (part 1 ✅ MIDI file import, Web MIDI step entry; part 2 ✅ live take; part 3 ✅ `csm:edit:v1` Edit in Chord Sheet Maker from TTP and Pro; follow-up ✅ MIDI part + tuning picker), W4 Library ✅ (songs + setlists), **W5 fast entry** (part 1 ✅ Type chords; part 2 Ask — an AI agent with the user's own
+https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in (part 1 ✅ MIDI file import, Web MIDI step entry; part 2 ✅ live take; part 3 ✅ `csm:edit:v1` Edit in Chord Sheet Maker from TTP and Pro; follow-up ✅ MIDI part + tuning picker), W4 Library ✅ (songs + setlists), **W5 fast entry** (part 1 ✅ Type chords; part 2 ✅ Ask — an AI agent with the user's own
 Claude key), **W6 audio in** (live mic first, then recorded files) — design `docs/superpowers/specs/2026-12-13-w5-fast-entry-design.md`
 (`docs/FAMILY-DESIGN.md` §5, W4 row added in all three repos 2026-12-12). **Session handoff (state, gotchas, open items, how to verify):
 `docs/SESSION-HANDOFF-AND-INTEGRATION.md` → "Start here".**
@@ -371,8 +371,55 @@ first) puts a **deterministic engine first** — the AI (part 2) only turns plai
   with a section and a repeat in arpeggio → drawn with names, repeat sign, F barre → toast Undo → blank again; no
   overflow, no console errors. **Device check pending** (iPhone/iPad Safari: the textarea in a bottom sheet with the
   keyboard up).
-- **Next (W5 part 2, Ask):** `src/agent/` typed command IR over these ops + barOps, compact score summary, Claude tool
-  use from the browser with the user's own key (`anthropic-dangerous-direct-browser-access`), one undo step per request.
+- **W5 part 2 (Ask): done — see the next section.**
+
+## ▶ Phase W5 part 2 — "Ask": plain English → the same edits, with the user's own Claude key (2026-12-13)
+
+Owner decision: bring-your-own Claude API key, called from the browser (zero-server rule). Claude never touches the
+score: it calls tools, each tool call becomes a typed command, and each command runs through an **existing pure op**
+— so every editor rule (bars sum, marks on all tracks, nothing off the neck) holds for the agent, and a refusal is the
+op's own sentence sent back for Claude to fix. Managed Agents was not used: the tools must run in this browser on the
+open score.
+- **Pure core `src/agent/`** (`agent.test.ts`, 71 tests; 14 mutations, all caught):
+  - `commands.ts` — `AgentCommand` (13: write_chords, set_meter/key/tempo/section, set_repeat, insert/delete_bars,
+    set_tuning (preset ids pinned to `templates.TUNINGS` labels), set_capo, transpose, set_title, read_score);
+    `applyCommand(state, cmd)` → new state + a sentence for Claude + a change line for the user, or a refusal (state
+    untouched). Bars/tracks are **1-based** (track 0 = the cursor's). `parseKeyName` ("F#m", "Bb major", "c# minor";
+    the typed spelling is kept when a signature has it). The user's cursor follows inserted/deleted bars; the first
+    bar written becomes the cursor afterwards.
+  - `tools.ts` — one table → `TOOL_DEFS` (**strict** JSON schemas: all properties required, no extras, no numeric
+    limits — strict schemas don't carry them) + `parseToolCall` guards (types, extra fields, enums, ranges left to the
+    ops). `summary.ts` — the compact score Claude reads (tracks, per bar: marks only where they change, chord names,
+    note count; first 300 bars + `bars_not_listed`). `prompt.ts` — fixed system prompt (cacheable prefix).
+  - `agent.ts` — `runAgent({prompt, score, cursor, send, signal, describeError})`: manual tool-use loop, **transport
+    injected** (tests script replies). Append-only: each reply's content goes back unchanged (thinking blocks
+    included); all tool results of a turn in ONE user message, refusals as `is_error`. Stops on end_turn, refusal,
+    max_tokens, context overflow, `MAX_TURNS` (10), Stop (abort). Never throws.
+  - `src/write/transpose.ts` (new pure op): every fret ± n (both voices, graces), chord names via the grammar's
+    `splitChordName`, keys by the family spelling (Db Eb F# Ab Bb; minor keys bbm c#m ebm f#m g#m); a note off the
+    neck refuses the whole op naming the bar. Chord spelling is the family rule, so D/F# + 2 = **E/Ab**.
+  - `aiSettings.ts` — `localStorage["csm:ai:v1"] = {v:1, apiKey, model}`; `keyProblem` (sk-ant- prefix, no spaces).
+    Nothing in the app enumerates localStorage, so the key never reaches a backup, handoff or song.
+- **Browser glue `client.ts`**: the official `@anthropic-ai/sdk` (1.20), **dynamically imported** (its own ~100 kB gz
+  chunk; the main chunk grew ~11 kB gz), `dangerouslyAllowBrowser: true`. `beta.messages.create`, non-streaming,
+  `max_tokens` 16000, `thinking: adaptive`, `effort: medium`, system prompt with `cache_control`. Models: **Opus 5.5
+  (default)**, Sonnet 5.5, Haiku 5.5; Opus/Sonnet send `server-side-fallback-2026-07-01` + `fallbacks: "default"`
+  (Haiku has none). SDK 1.x sends an API key as `Authorization: Bearer` (not `x-api-key`) — measured, by design.
+  `describeApiError` → sentences (401 key, 402 credit, 403/404 model, 429, 5xx/529 busy, connection).
+- **UI `AskSheet.tsx`** ("Ask Claude", family `Sheet`, side): first use asks for the key (password field, model,
+  plain privacy/cost sentence, Claude Console link); then a prompt (16 px, ⌘/Ctrl+Enter), three example chips,
+  Ask / Writing… + **Stop** (discards the run), "Key and model" (model, Remove key). Write toolbar **Ask**; empty state
+  **Ask Claude to write it** (blank guitar tab, then the sheet). WritePlace `askClaude`: a run that changed something
+  = ONE commit + toast "Claude: <reply>" with Undo (if it stopped early, the changes so far are kept and the toast
+  says why); a run that changed nothing shows its reply or the problem inside the sheet.
+- **Toast fix (all places):** `.status-line .btn-quiet` used `var(--text)` on the `var(--text)` toast — the Undo
+  button was invisible in Write's and Library's toasts. Buttons in a toast now inherit its colour (underlined Undo).
+- Checked in Chromium (vite preview, API answered by a Playwright route) at 390 / 820 / 1366: wrong key refused,
+  key saved, example → Ask → 2 requests (tool_use write_chords + set_tempo, then end_turn) → sheet closes, 4 bars
+  drawn with section + repeat at 90 BPM, toast with visible Undo → Undo → blank; a 401 shows inside the sheet; Remove
+  key clears storage; request carries model, 13 strict tools, the browser-access header, fallback beta; no overflow,
+  no console errors. **Not yet:** a run with a real key (owner), device check (iPhone/iPad Safari keyboard in the
+  sheet). Seen: AlphaTab draws a chord name and a section name at bar 1 on top of each other (also with Type chords).
 
 ## ▶ Family chord grammar — third copy (2026-12-02)
 
@@ -420,7 +467,8 @@ src/
 ├── App.tsx                      All app state, render orchestration, export logic (~2750 lines)
 ├── shell/                       Family shell: places, Share/Chart settings sheets, icons (pure models tested)
 ├── library/                     W4 Library: saved songs + setlists (model.ts pure, store.ts IndexedDB, LibraryPlace.tsx)
-├── write/                       Write place (W2–W5): EditScore model, ops, fingering, MIDI in, Type chords (progression/voicing/patterns)
+├── write/                       Write place (W2–W5): EditScore model, ops, fingering, MIDI in, Type chords (progression/voicing/patterns), transpose
+├── agent/                       W5 Ask: Claude tool use over the Write ops (commands, tools, summary, agent loop pure; client.ts = SDK)
 ├── styles.css                   UI + print media styles
 ├── models/
 │   └── ChordChartModel.ts       Token/Line/Section/Document data types

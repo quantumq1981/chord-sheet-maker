@@ -11,6 +11,10 @@ import type * as alphaTabNS from '@coderline/alphatab';
 import AlphaTabRenderer from '../renderers/AlphaTabRenderer';
 import BarSheet from './BarSheet';
 import ChordsSheet from './ChordsSheet';
+import AskSheet, { type AskNote } from './AskSheet';
+import { runAgent, runSummary } from '../agent/agent';
+import type { AiSettings } from '../agent/aiSettings';
+import { createTransport, describeApiError } from '../agent/client';
 import Icon from '../shell/Icon';
 import { claimPlayback, releasePlayback } from '../shell/audioSession';
 import type { AlphaTabUiSettings } from '../types/alphatab';
@@ -162,6 +166,7 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
   const [graceDraft, setGraceDraft] = useState('');
   const [barSheet, setBarSheet] = useState(false);
   const [chordsSheet, setChordsSheet] = useState(false);
+  const [askSheet, setAskSheet] = useState(false);
   const chordRef = useRef<HTMLInputElement>(null);
   const graceRef = useRef<HTMLInputElement>(null);
   const apiRef = useRef<alphaTabNS.AlphaTabApi | null>(null);
@@ -252,6 +257,38 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     const n = r.bars ?? 0;
     setMessage({ text: `Wrote ${n} ${n === 1 ? 'bar' : 'bars'} of chords.`, undo: h, undoId: songIdRef.current });
     return undefined;
+  }, [setHistory]);
+
+  /**
+   * Ask Claude (W5 part 2): one request runs the agent on a copy of the open score; what it
+   * changed is ONE undo step, and the toast offers Undo. Stop throws the run away. A run
+   * that changed nothing hands its reply (or the problem) back to the sheet.
+   */
+  const askClaude = useCallback(async (prompt: string, ai: AiSettings, signal: AbortSignal): Promise<AskNote | null> => {
+    const h = historyRef.current;
+    if (!h) return { text: 'Open or start a tab first.', error: true };
+    let send;
+    try {
+      send = await createTransport(ai.apiKey, ai.model);
+    } catch {
+      return { text: 'Couldn\'t load the part of the app that talks to Claude. Check the connection and ask again.', error: true };
+    }
+    const run = await runAgent({
+      prompt, score: h.present.score, cursor: clampCursor(h.present.score, h.present.cursor), send, signal, describeError: describeApiError,
+    });
+    if (run.cancelled) return { text: 'Stopped. Nothing was changed.' };
+    if (!run.changes.length || run.score === h.present.score) {
+      return { text: run.error ?? (run.reply || 'Claude changed nothing.'), error: Boolean(run.error) };
+    }
+    const now = historyRef.current ?? h;
+    setHistory(commit(now, { score: run.score, cursor: clampCursor(run.score, run.cursor) }));
+    setMessage({
+      text: run.error ? `${runSummary({ ...run, reply: '' })} Then it stopped: ${run.error}` : `Claude: ${runSummary(run)}`,
+      undo: now,
+      undoId: songIdRef.current,
+      error: Boolean(run.error),
+    });
+    return null;
   }, [setHistory]);
 
   /** A chord from the MIDI keyboard: written at the cursor, then the cursor steps on. */
@@ -381,13 +418,14 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
   const doUndo = useCallback(() => setHistory((h) => (h ? undo(h) : h)), [setHistory]);
   const doRedo = useCallback(() => setHistory((h) => (h ? redo(h) : h)), [setHistory]);
 
-  const startNew = useCallback((templateId: string, thenChords = false) => {
+  const startNew = useCallback((templateId: string, then?: 'chords' | 'ask') => {
     const prev = historyRef.current;
     const prevId = songIdRef.current;
     songIdRef.current = newId('s');
     setHistory(startHistory(blankScore(templateId), START));
     setMessage(prev ? { text: 'Started a new tab. The last one is in the Library.', undo: prev, undoId: prevId } : null);
-    if (thenChords) setChordsSheet(true);
+    if (then === 'chords') setChordsSheet(true);
+    if (then === 'ask') setAskSheet(true);
   }, [setHistory]);
 
   // ─── drawing ───
@@ -593,15 +631,18 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     return (
       <section className="write-place write-place--empty" aria-labelledby="write-title">
         <h1 id="write-title" className="open-place__title">Write</h1>
-        <p className="write-intro">Write a tab by hand, or fix one: open a score and choose Edit, start from chords, or start from a blank tab.</p>
+        <p className="write-intro">Write a tab by hand, or fix one: open a score and choose Edit, start from chords, ask Claude, or start from a blank tab.</p>
         {canEditChart && (
           <button type="button" className="btn-primary write-start" onClick={onEditChart}>
             <Icon name="write" /> Edit the open score
           </button>
         )}
         {/* One primary button: Edit when a score is open, else Start from chords. */}
-        <button type="button" className={`${canEditChart ? 'btn-quiet' : 'btn-primary'} write-start`} onClick={() => startNew('guitar', true)}>
+        <button type="button" className={`${canEditChart ? 'btn-quiet' : 'btn-primary'} write-start`} onClick={() => startNew('guitar', 'chords')}>
           Start from chords
+        </button>
+        <button type="button" className="btn-quiet write-start" onClick={() => startNew('guitar', 'ask')}>
+          Ask Claude to write it
         </button>
         <div className="write-templates" role="group" aria-label="New tab">
           {TEMPLATES.map((t) => (
@@ -672,6 +713,8 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
               {midi.state === 'connecting' ? 'Connecting…' : 'MIDI keyboard'}
             </button>
           )}
+          <button type="button" className="btn-quiet write-ask" title="Ask Claude to write or change the tab, in plain words"
+            onClick={() => setAskSheet(true)}>Ask</button>
           <button type="button" className="btn-quiet write-chords" title="Type a chord progression; it is written as tab"
             onClick={() => setChordsSheet(true)}>Type chords</button>
           <button type="button" className="icon-btn" aria-label="Bar and track" title="Bar and track"
@@ -691,6 +734,7 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
 
       <BarSheet open={barSheet} onClose={() => setBarSheet(false)} score={score} cursor={cursor} apply={apply} />
       <ChordsSheet open={chordsSheet} onClose={() => setChordsSheet(false)} score={score} cursor={cursor} onWrite={writeChords} />
+      <AskSheet open={askSheet} onClose={() => setAskSheet(false)} onAsk={askClaude} />
 
       {message && (
         <p role="status" className={`status-line${message.error ? ' error' : ''}`}>

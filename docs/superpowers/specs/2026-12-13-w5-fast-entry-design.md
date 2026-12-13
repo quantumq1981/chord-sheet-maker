@@ -139,3 +139,16 @@ The foundation for everything else, and the biggest speed win on its own.
   → expected tab bar-for-bar; device check on iPhone (mic permission, latency).
 - R1: bundled short solo-guitar WAV fixture → expected onset pitches ≥ agreed match rate; chord names on a strummed
   fixture.
+
+---
+
+## As built — A1 Ask (2026-12-13)
+
+Differences from the plan above, and why:
+- **Default model Opus 5.5**, with Sonnet 5.5 and Haiku 5.5 selectable in the sheet (the Claude API guidance is to
+  default to the most capable current model; the user can pick the cheaper one).
+- **The key lives in the Ask sheet** ("Key and model"), not a Chart settings row, and **Ask is shown without a key**:
+  a hidden button can't be found; the first use asks for the key with the privacy/cost sentence.
+- **No `set_chord` tool**: chord names are written with write_chords (a beat index means nothing to the model).
+- **Stop discards the run**; an error after some changes keeps them (one undo step, the toast names the problem).
+- Transpose moves frets (shapes stay); for chord charts the prompt tells Claude to write the chords again in the new key.
