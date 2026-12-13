@@ -2225,6 +2225,22 @@ details.share-group > summary,
 .bar-sheet__inline .btn-quiet { border: 1px solid var(--line); background: var(--surface); }
 .bar-sheet__ending { min-width: 44px; }
 .bar-sheet__error { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--error-light); color: var(--error-text); border: 1px solid var(--error-border); font-size: 14px; }
+.chords-sheet { display: flex; flex-direction: column; gap: var(--space-2); }
+.chords-sheet__label { font-weight: 600; }
+.chords-sheet__text {
+  width: 100%; box-sizing: border-box; min-height: 120px; resize: vertical;
+  font: 16px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); color: var(--text);
+}
+.chords-sheet__status { margin: 0; font-size: 14px; color: var(--text-muted); }
+.chords-sheet__status--bad { color: var(--error-text); }
+.chords-sheet__where { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 44px; }
+.chords-sheet__write { align-self: flex-start; min-height: 44px; padding: 0 var(--space-4); font-size: 16px; }
+.chords-sheet__help { font-size: 14px; color: var(--text-muted); }
+.chords-sheet__help summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.chords-sheet__help ul { margin: 0; padding-left: 1.2em; display: grid; gap: var(--space-1); }
+.chords-sheet__help code { font-size: 13px; }
 .write-pad__notes, .write-pad__more { display: flex; flex-direction: column; gap: var(--space-2); }
 .write-pad__more { padding-top: var(--space-2); border-top: 1px solid var(--line); }
 .write-pad__tabs { display: none; }

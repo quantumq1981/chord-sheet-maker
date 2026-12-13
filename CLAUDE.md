@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-13 (W4 Library + phone fixes: set bar, scroll per place, toasts, touch targets)
+Last updated: 2026-12-13 (W5 part 1 Type chords: typed progressions → voiced tab in one step; W5/W6 plan: Ask agent, audio in)
 
 ---
 
@@ -24,7 +24,8 @@ The family is **recognize → write → finish** (was "normalize" until 2026-12-
 - **Shared design rules — `docs/FAMILY-DESIGN.md`** (the same file in all three repos; change all three together). One name per thing (Open · Chart · Listen/Write/Perform · Library, Share, Chart settings, chord sheet, toasts), two themes with one brand orange (Desk `#b8350f` / Stage `#ff6b35`), Share-sheet order, the cross-repo order of work and a checklist for every UI change. Family design canvas: https://claude.ai/artifact/V6cspD2hdxLg4nRr7UEy3Q (private). **Before any UI work in this repo, read it and check the change against the other two apps.**
 
 **This repo is the family's score & tab editor (the "write" stage).** Design canvas:
-https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in (part 1 ✅ MIDI file import, Web MIDI step entry; part 2 ✅ live take; part 3 ✅ `csm:edit:v1` Edit in Chord Sheet Maker from TTP and Pro; follow-up ✅ MIDI part + tuning picker), W4 Library ✅ (songs + setlists)
+https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅, W2a Write ✅, W2b Write extras (part 1 ✅ voice 2, techniques, chord names; part 2 ✅ bar marks, tuning, capo; part 3 ✅ bends, slides, grace notes), W3 MIDI in (part 1 ✅ MIDI file import, Web MIDI step entry; part 2 ✅ live take; part 3 ✅ `csm:edit:v1` Edit in Chord Sheet Maker from TTP and Pro; follow-up ✅ MIDI part + tuning picker), W4 Library ✅ (songs + setlists), **W5 fast entry** (part 1 ✅ Type chords; part 2 Ask — an AI agent with the user's own
+Claude key), **W6 audio in** (live mic first, then recorded files) — design `docs/superpowers/specs/2026-12-13-w5-fast-entry-design.md`
 (`docs/FAMILY-DESIGN.md` §5, W4 row added in all three repos 2026-12-12). **Session handoff (state, gotchas, open items, how to verify):
 `docs/SESSION-HANDOFF-AND-INTEGRATION.md` → "Start here".**
 
@@ -331,6 +332,47 @@ Design: `docs/superpowers/specs/2026-12-12-w4-library-design.md`; plan: `docs/su
 - **Not yet:** device check (iPhone/iPad Safari: IndexedDB, file picker for Restore, eviction after weeks unused);
   sync between devices; per-song notes in setlists. FAMILY-DESIGN §1 Library line and §5 W4 row: done in all three repos.
 
+## ▶ Phase W5 part 1 — "Type chords": a typed progression becomes tab (2026-12-13)
+
+Why: writing even a basic progression by fret/length keys was slow. The owner asked for an AI agent; the plan
+(`docs/superpowers/specs/2026-12-13-w5-fast-entry-design.md`, owner decisions: bring-your-own Claude key, live mic
+first) puts a **deterministic engine first** — the AI (part 2) only turns plain English into its validated input.
+- **Pure core in `src/write/`** (`progression.test.ts`, 37 tests; 12 mutations, all caught):
+  - `voicing.ts` — `chordVoicings(name, tuning, capo)`: chord read with the family grammar (`parseChordName`:
+    `pcs`, `formula.required`, `bassPc`); a voicing = a run of adjacent strings up to the top string, the bass (root or
+    slash bass) on the lowest and lowest-sounding, every required tone present, fretted notes in a 4-fret box, ≤ 4
+    fingers or a barre (which starts on the lowest fretted string and never lies over an open string). Costs: mute 0.5,
+    finger 0.4, barre 0.8, position 0.15/fret, missing optional tone 0.3, open string over a fretted bass 0.7, open
+    strings at 5th position+ 0.3 each. **Fixture-pinned**: C x32010, G 320003, D xx0232, A x02220, E 022100, Am, Em, Dm,
+    F 133211, B7 x21202, Cmaj7 x32000, C7 x32310, F#m 244222 … (Bb comes out x10331, not x13331 — 0.1 apart; known).
+    `voiceProgression` = Viterbi (0.12/fret of hand movement): `Bb Eb Bb` gives Eb xx1343, not x65046. Bass tracks
+    (`isBassTrack`: name has "bass" or lowest string ≤ A1) get the bass note alone via `fingering.placeChord`.
+  - `progression.ts` — `parseProgression(text)` never throws; grammar: `|` bars (chords share a bar evenly), no `|` =
+    one chord a bar, `.` `/` `-` hold, `%` previous bar, `|: … :| xN` repeat marks, `| D | x2` writes the bar out,
+    `[Verse]` sections, `N.C.`; errors carry the character offset. **A lowercase root is minor** (family grammar:
+    `g` = Gm). The tokenizer never lets a chord take the `:` of `:|` (`C:|`). `writeProgression(score, cursor, prog,
+    pattern, fromBar?)` — ops.ts conventions (same score + error on refusal); a bar that can't be shared evenly in its
+    meter on the 16th grid is refused ("4/4 can't be shared into 3"); chord names only where the chord **changes**
+    (across bar lines too); hits spelled with `midiFile.spellSpan` on `buildGrids` (no value crosses a beat unless it
+    starts on one), long hits tied; bars past the end added to every track with the key in force (the `insertBar`
+    rule); sections and repeats on all tracks; a blank template's empty bars after the progression are **trimmed**
+    (only bars empty in every track with no marks but the key). Every pattern round-trips through AlphaTex exactly.
+  - `patterns.ts` — `block`, `quarters` (the meter's beat: dotted quarter in 6/8·9/8·12/8), `eighths`, `pop`
+    (D · D U · U D U), `arpeggio`, `bass-chord`, `travis`; hits sit on the BAR's grid (a chord entering off the beat
+    strums the following beats), the first hit always at the chord's start.
+- **UI `ChordsSheet.tsx`** ("Type chords", family `Sheet`, side placement): textarea (16 px — no iOS zoom; autocap,
+  autocorrect, spellcheck off), a live status line ("6 bars" / the first problem), Play as (pattern, remembered in
+  `localStorage["csm:chords-pattern:v1"]`), Where (from the cursor's bar / after the last bar), **Write N bars**
+  (⌘/Ctrl+Enter too), "How to type them". Refusals show inside the sheet. Toolbar **Type chords**; Write's empty
+  state **Start from chords** (a blank guitar tab, then the sheet; primary only when no score is open to Edit).
+  WritePlace `writeChords` = one commit + toast "Wrote N bars of chords." with Undo.
+- Checked in Chromium (vite preview) at 390 / 820 / 1366: Start from chords → a bad chord shows the problem → 6 bars
+  with a section and a repeat in arpeggio → drawn with names, repeat sign, F barre → toast Undo → blank again; no
+  overflow, no console errors. **Device check pending** (iPhone/iPad Safari: the textarea in a bottom sheet with the
+  keyboard up).
+- **Next (W5 part 2, Ask):** `src/agent/` typed command IR over these ops + barOps, compact score summary, Claude tool
+  use from the browser with the user's own key (`anthropic-dangerous-direct-browser-access`), one undo step per request.
+
 ## ▶ Family chord grammar — third copy (2026-12-02)
 
 **Read `docs/CHORD-GRAMMAR.md` (byte-identical in TTP, CSMP and this repo) before touching how a chord NAME is read
@@ -377,6 +419,7 @@ src/
 ├── App.tsx                      All app state, render orchestration, export logic (~2750 lines)
 ├── shell/                       Family shell: places, Share/Chart settings sheets, icons (pure models tested)
 ├── library/                     W4 Library: saved songs + setlists (model.ts pure, store.ts IndexedDB, LibraryPlace.tsx)
+├── write/                       Write place (W2–W5): EditScore model, ops, fingering, MIDI in, Type chords (progression/voicing/patterns)
 ├── styles.css                   UI + print media styles
 ├── models/
 │   └── ChordChartModel.ts       Token/Line/Section/Document data types

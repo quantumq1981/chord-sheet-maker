@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type * as alphaTabNS from '@coderline/alphatab';
 import AlphaTabRenderer from '../renderers/AlphaTabRenderer';
 import BarSheet from './BarSheet';
+import ChordsSheet from './ChordsSheet';
 import Icon from '../shell/Icon';
 import { claimPlayback, releasePlayback } from '../shell/audioSession';
 import type { AlphaTabUiSettings } from '../types/alphatab';
@@ -52,6 +53,8 @@ import {
 } from './ops';
 import { canRedo, canUndo, commit, redo, startHistory, undo, type History } from './history';
 import { blankScore, TEMPLATES } from './templates';
+import { writeProgression, type Progression } from './progression';
+import type { PatternId } from './patterns';
 import { editToGpBytes } from './toAlphaTex';
 import {
   alphaTabBeatIndex, beatAtTick, cursorLabel, drawnGraceRuns, graceDetail, loadSaved, modelBeatIndex, noteDetail, save, slideInWords, slideOutWords,
@@ -158,6 +161,7 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
   const [chordDraft, setChordDraft] = useState('');
   const [graceDraft, setGraceDraft] = useState('');
   const [barSheet, setBarSheet] = useState(false);
+  const [chordsSheet, setChordsSheet] = useState(false);
   const chordRef = useRef<HTMLInputElement>(null);
   const graceRef = useRef<HTMLInputElement>(null);
   const apiRef = useRef<alphaTabNS.AlphaTabApi | null>(null);
@@ -235,6 +239,18 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
       return r.error;
     }
     setHistory(commit(h, { score: r.score, cursor: r.cursor }));
+    return undefined;
+  }, [setHistory]);
+
+  /** Type chords: the progression as bars, one undo step; the toast offers Undo too. */
+  const writeChords = useCallback((prog: Progression, pattern: PatternId, fromBar: number): string | undefined => {
+    const h = historyRef.current;
+    if (!h) return undefined;
+    const r = writeProgression(h.present.score, clampCursor(h.present.score, h.present.cursor), prog, pattern, fromBar);
+    if (r.error) return r.error;
+    setHistory(commit(h, { score: r.score, cursor: r.cursor }));
+    const n = r.bars ?? 0;
+    setMessage({ text: `Wrote ${n} ${n === 1 ? 'bar' : 'bars'} of chords.`, undo: h, undoId: songIdRef.current });
     return undefined;
   }, [setHistory]);
 
@@ -365,12 +381,13 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
   const doUndo = useCallback(() => setHistory((h) => (h ? undo(h) : h)), [setHistory]);
   const doRedo = useCallback(() => setHistory((h) => (h ? redo(h) : h)), [setHistory]);
 
-  const startNew = useCallback((templateId: string) => {
+  const startNew = useCallback((templateId: string, thenChords = false) => {
     const prev = historyRef.current;
     const prevId = songIdRef.current;
     songIdRef.current = newId('s');
     setHistory(startHistory(blankScore(templateId), START));
     setMessage(prev ? { text: 'Started a new tab. The last one is in the Library.', undo: prev, undoId: prevId } : null);
+    if (thenChords) setChordsSheet(true);
   }, [setHistory]);
 
   // ─── drawing ───
@@ -576,12 +593,16 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     return (
       <section className="write-place write-place--empty" aria-labelledby="write-title">
         <h1 id="write-title" className="open-place__title">Write</h1>
-        <p className="write-intro">Write a tab by hand, or fix one: open a score and choose Edit, or start from a blank tab.</p>
+        <p className="write-intro">Write a tab by hand, or fix one: open a score and choose Edit, start from chords, or start from a blank tab.</p>
         {canEditChart && (
           <button type="button" className="btn-primary write-start" onClick={onEditChart}>
             <Icon name="write" /> Edit the open score
           </button>
         )}
+        {/* One primary button: Edit when a score is open, else Start from chords. */}
+        <button type="button" className={`${canEditChart ? 'btn-quiet' : 'btn-primary'} write-start`} onClick={() => startNew('guitar', true)}>
+          Start from chords
+        </button>
         <div className="write-templates" role="group" aria-label="New tab">
           {TEMPLATES.map((t) => (
             <button key={t.id} type="button" className="btn-quiet write-template" onClick={() => startNew(t.id)}>
@@ -651,6 +672,8 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
               {midi.state === 'connecting' ? 'Connecting…' : 'MIDI keyboard'}
             </button>
           )}
+          <button type="button" className="btn-quiet write-chords" title="Type a chord progression; it is written as tab"
+            onClick={() => setChordsSheet(true)}>Type chords</button>
           <button type="button" className="icon-btn" aria-label="Bar and track" title="Bar and track"
             onClick={() => setBarSheet(true)}><Icon name="settings" /></button>
           <details className="write-more">
@@ -667,6 +690,7 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
       </header>
 
       <BarSheet open={barSheet} onClose={() => setBarSheet(false)} score={score} cursor={cursor} apply={apply} />
+      <ChordsSheet open={chordsSheet} onClose={() => setChordsSheet(false)} score={score} cursor={cursor} onWrite={writeChords} />
 
       {message && (
         <p role="status" className={`status-line${message.error ? ' error' : ''}`}>
