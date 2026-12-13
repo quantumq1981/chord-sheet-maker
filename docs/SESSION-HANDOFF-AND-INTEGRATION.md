@@ -1,6 +1,19 @@
 # Session Handoff — chord-sheet-maker
 
-## ▶ Start here (updated 2026-12-12, W4 Library done; now: device pass + Pro Phase 7)
+## ▶ Start here (updated 2026-12-13, W5 Type chords + Ask done; next: W6 audio in — live mic first)
+
+### Now (2026-12-13): fast entry
+The owner found writing a basic progression slow and asked for an AI agent. Plan approved:
+`docs/superpowers/specs/2026-12-13-w5-fast-entry-design.md` — Q1 **Type chords** (done, branch
+`claude/tender-darwin-75ngqf`, CLAUDE.md "Phase W5 part 1"), A1 **Ask** (done, same branch, CLAUDE.md "Phase W5
+part 2": bring-your-own Claude key, browser-side tool use over the same ops), M1 **live mic** into the take, R1 **recorded audio** (Basic Pitch in a worker). The attached
+roadmap's FastAPI/Demucs/music21 backend was not adopted (zero-server rule; the editor's model is `EditScore`, not
+MusicXML). **FAMILY-DESIGN.md §5 gained W5/W6 rows here — copy the same rows into TTP and Pro** (the file is identical
+in all three repos). Device check pending: Type chords and Ask on iPhone/iPad Safari (textarea in a bottom sheet).
+**Owner check pending for Ask: one run with a real Claude API key** (only a scripted API was used here; the real
+API's CORS for the SDK's `Authorization` header is the SDK's own supported browser path). Next: M1 live mic.
+
+### Earlier (2026-12-12): W4 Library done; device pass + Pro Phase 7
 
 ### Where the owner left the work (2026-12-12) — read first in a fresh session
 The owner asked for, in order: (1) **fix the Library save-warning gap** (Codex P2 on #268: a later good write

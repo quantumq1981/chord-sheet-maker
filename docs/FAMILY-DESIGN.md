@@ -121,6 +121,8 @@ Each row says what it is for in one short line. Format names stay as accessible 
 | W2b | Lab | Write extras: techniques, chord symbols, repeats and endings, sections, meter/key changes, tuning and capo per track ✅ 2026-12-12 (bends, slides and grace notes too) |
 | W3 | Lab · TTP · Pro | MIDI in: Web MIDI step entry + live take (Chrome/Edge/Firefox; Safari has no Web MIDI), MIDI file import, `csm:edit:v1` "Edit in Chord Sheet Maker" from TTP (its tab as AlphaTex) and Pro (a picked score file) ✅ 2026-12-12 |
 | W4 | Lab | **Library**: every piece of Write work is a song that saves itself (opened files don't join); search, open in Write or Chart, duplicate, rename, delete with Undo; setlists with order and Play set (Chart + Previous / Next); Back up / Restore (one `.json`) ✅ 2026-12-12 |
+| W5 | Lab | **Fast entry**: Type chords — a typed progression (bars, holds, repeats, sections) voiced on the track's strings and played in a pattern, one undo ✅ 2026-12-13; Ask — plain English → the same validated edits, with the user's own Claude key ✅ 2026-12-13 |
+| W6 | Lab | **Audio in**: live mic into the take (single notes, real time), then a recorded file → tab + chord names in the browser; full mixes stay TTP's |
 
 ## 6. Checklist for any UI change
 
