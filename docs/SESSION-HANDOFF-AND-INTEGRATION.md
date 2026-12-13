@@ -24,7 +24,7 @@ the instance timed out and **Limrun has no credits left** (`create-ios-simulator
 or with WebKit Playwright where available; (b) a downward swipe at the top of Chart triggers Safari's pull-to-refresh,
 which reloads the app to Open (expected browser behaviour, but it drops the loaded chart — consider `overscroll-behavior`);
 (c) toasts are ~110 px wide on the phone and wrap; (d) the Setlists "New setlist" button is 29 px tall (< 44 px target).
-Back up was not checked. (3) Pro Phase 7: see Pro's `docs/UI-REDESIGN-HANDOFF.md`.
+Back up was not checked. (3) Pro Phase 7 **built**: chord-sheet-maker-pro **PR #409** (engine re-vendored + the chord sheet); details in Pro's `docs/UI-REDESIGN-HANDOFF.md`.
 
 **Role now:** this repo is the family's **score & tab editor**, the *Write* stage of recognize → **write** → finish
 (Tab Translator Pro → Chord Sheet Maker → Chord Sheet Maker Pro). Rules shared by all three apps:
