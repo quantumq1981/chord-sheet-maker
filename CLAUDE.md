@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-13 (W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
+Last updated: 2026-12-13 (Read a page in TTP Scan — `ttp:decode:v1` intent "scan"; W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
 
 ---
 
@@ -827,6 +827,20 @@ Order (first match wins):
 `loadFile()` calls `isGuitarProFormat(detected)` → stores raw `ArrayBuffer` in `gpFileBuffer` state → switches to `alphatab` mode. `AlphaTabRenderer` receives `fileBytes: Uint8Array` (no `xmlText`). `ScoreLoader.loadScoreFromBytes()` auto-detects GP3/4/5/X format from the bytes. The `onScoreLoaded` callback fires after parsing, extracts track names, ChordPro text, and note positions via `guitarProConverter.ts`.
 
 ---
+
+## ▶ Read chords from a photo or page → Tab Translator Pro's Scan (2026-12-13)
+
+The client-side answer to scanned pages (owner's choice over a homr/OpenCV.js port: homr is **AGPL**, OpenCV.js another
+~9 MB WASM — both rejected in TTP `docs/OMR-PLAN.md`). This app never reads a page itself; it hands it to TTP's Scan 📷
+(on-device chord reader + PDF text layer) over `ttp:decode:v1` with **`intent: "scan"`** (contract: `docs/HANDOFF-CONTRACT.md`).
+- `src/shell/scanHandoff.ts`: pure `pageKind` (PDF / PNG / JPEG / WebP / HEIC / GIF / BMP / TIFF by bytes),
+  `buildScanEnvelope` (refuses a non-page or > 4.5 M base64 chars with a sentence), `shrinkSteps`; glue
+  `pageBytesForHandoff` (a big photo → JPEG, long edge 3000 → 1600 until it fits) and `sendPageToScan` (store + same-tab go).
+  Tests `src/shell/__tests__/scanHandoff.test.ts`.
+- UI (Open): **Read chords from a photo or a scanned page →** (file input, no `accept` — iOS), and a **Read <file> in Scan →**
+  offer when Open gets a picture or a PDF with no text layer (was "Unsupported" / "use the OMR panel").
+- The FastAPI + Audiveris panel stays, folded as "Full notation from a scan (needs your own notation reader server)".
+- Cross-app check: TTP `tests/bench/scanhandoff-e2e.mjs --csm <this checkout after vite build>` (painted lead sheet → 12/12 chords in Scan).
 
 ## OMR Integration (Optional Backend)
 

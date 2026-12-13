@@ -94,6 +94,7 @@ import { midiImportSummary, midiToEditScore, planMidi, type MidiPartChoice, type
 import MidiImportSheet from './write/MidiImportSheet';
 import AudioImportSheet, { type AudioPick } from './write/AudioImportSheet';
 import { audioSummary, type AudioReadResult } from './audio/notesFromAudio';
+import { pageKind, sendPageToScan } from './shell/scanHandoff';
 import { EDIT_HANDOFF_KEY, EDIT_HANDOFF_PARAM, editSeed, parseEditEnvelope, senderName } from './shell/editHandoff';
 import type { Cursor, EditScore } from './write/model';
 import LibraryPlace from './library/LibraryPlace';
@@ -991,7 +992,23 @@ export default function App() {
   }, [resetOmrState]);
 
   // ── File loading ──
+  // A page this app can't read (a photo, a scanned PDF): offered to Tab Translator Pro's Scan 📷
+  // (`ttp:decode:v1`, intent "scan" — docs/HANDOFF-CONTRACT.md), which reads chord symbols on the device.
+  const [scanOffer, setScanOffer] = useState<File | null>(null);
+  const [scanSending, setScanSending] = useState(false);
+  const readPageInScan = useCallback(async (file: File) => {
+    setScanSending(true);
+    try { await sendPageToScan(file); }
+    catch (error) { setRenderError(error instanceof Error ? error.message : String(error)); setScanSending(false); }
+  }, [setRenderError]);
+  const onScanFileInput = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (file) void readPageInScan(file);
+  }, [readPageInScan]);
+
   const loadFile = useCallback(async (file: File) => {
+    setScanOffer(null);
     try {
       const arrayBuffer = await file.arrayBuffer();
       const bytes = new Uint8Array(arrayBuffer);
@@ -1168,10 +1185,8 @@ export default function App() {
         const trimmed = extracted.trim();
 
         if (trimmed.length < 50) {
-          setRenderError(
-            'Could not extract readable text from this PDF — it may be a scanned image. ' +
-            'Use the OMR panel (backend required) for scanned scores, or paste the text manually.'
-          );
+          setRenderError('This PDF has no text to read — it looks scanned. Tab Translator Pro\'s Scan can read the chord symbols on it.');
+          setScanOffer(file);
           return;
         }
 
@@ -1182,7 +1197,7 @@ export default function App() {
         if (!isChordChartFormat(redetected)) {
           setRenderError(
             'PDF text extracted but no chord chart content recognised. ' +
-            'For music notation scores use the OMR panel (backend required).'
+            'For a printed lead sheet or chord chart, Tab Translator Pro\'s Scan reads the chord symbols.'
           );
           return;
         }
@@ -1229,6 +1244,9 @@ export default function App() {
         xmlLoadedRef.current = '';
         setAppMode('chord-chart');
 
+      } else if (pageKind(bytes)) {
+        setRenderError(`${file.name} is a picture. Tab Translator Pro's Scan can read the chord symbols on it.`);
+        setScanOffer(file);
       } else {
         setRenderError(
           'Unsupported file type. Upload .xml / .musicxml / .mxl (notation), ' +
@@ -2476,6 +2494,11 @@ else{window.addEventListener('load',go,{once:true});}
           <section className="open-place" aria-labelledby="open-title">
             <h1 id="open-title" className="open-place__title">Open a score or a chart</h1>
             {renderError && <div className="error-banner" role="alert">{renderError}</div>}
+            {scanOffer && (
+              <button type="button" className="btn-primary open-place__scan-offer" disabled={scanSending} onClick={() => void readPageInScan(scanOffer)}>
+                {scanSending ? 'Sending…' : `Read ${scanOffer.name} in Scan →`}
+              </button>
+            )}
             <label
               className={`open-drop ${isDragging ? 'dragging' : ''}`}
               onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
@@ -2487,6 +2510,11 @@ else{window.addEventListener('load',go,{once:true});}
               <span className="open-drop__hint">Guitar Pro, Power Tab, MIDI, MusicXML, ChordPro, a chord chart, or a recording (MP3, WAV, M4A). The type is read from the file itself.</span>
               <input type="file" accept={FILE_INPUT_ACCEPT} onChange={onFileInput} />
             </label>
+            <label className="btn-quiet open-place__scan">
+              {scanSending ? 'Sending the page…' : 'Read chords from a photo or a scanned page →'}
+              <input type="file" onChange={onScanFileInput} disabled={scanSending} />
+            </label>
+            <p className="open-place__scan-hint">Opens in Tab Translator Pro's Scan, which reads the chord symbols on this device, then sends the chart on.</p>
             {appMode !== 'empty' && (
               <button type="button" className="btn-quiet open-place__back" onClick={() => setPlaceChoice('chart')}>
                 Back to {chartTitle}
@@ -2502,7 +2530,7 @@ else{window.addEventListener('load',go,{once:true});}
               </p>
             </details>
             <details className="open-place__more">
-              <summary>Scanned sheet music (needs the notation reader server)</summary>
+              <summary>Full notation from a scan (needs your own notation reader server)</summary>
               <div className="panel-section">
                 <OmrImportPanel
                   accept={OMR_FILE_INPUT_ACCEPT}
