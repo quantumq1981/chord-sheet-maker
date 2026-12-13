@@ -58,7 +58,8 @@ export function hasAudioMagic(bytes: Uint8Array): boolean {
   if (ascii(bytes, 0, 'RIFF') && ascii(bytes, 8, 'WAVE')) return true;
   if (ascii(bytes, 0, 'FORM') && (ascii(bytes, 8, 'AIFF') || ascii(bytes, 8, 'AIFC'))) return true;
   if (ascii(bytes, 0, 'ID3') || ascii(bytes, 0, 'OggS') || ascii(bytes, 0, 'fLaC') || ascii(bytes, 0, 'caff')) return true;
-  if (ascii(bytes, 4, 'ftyp')) return true;
+  // ISO base media (M4A/MP4) — but not a HEIC / AVIF picture, which shares the container (an iPhone photo)
+  if (ascii(bytes, 4, 'ftyp')) return !/^(heic|heix|hevc|hevx|heim|heis|mif1|msf1|avif|avis)$/.test(String.fromCharCode(...bytes.subarray(8, 12)));
   if (bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return true;
   // Frame sync (11 set bits). FF FE / FF FF are a UTF-16 byte-order mark, and a bitrate
   // index of 1111 is invalid, so text files are not taken for audio.

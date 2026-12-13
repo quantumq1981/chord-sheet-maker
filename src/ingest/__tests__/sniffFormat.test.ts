@@ -29,6 +29,10 @@ describe('sniffFormatFromBytes', () => {
     expect(sniffFormatFromBytes(b(0xff, 0xfb, 0x90, 0x64), 'x')).toEqual(audio); // MPEG-1 layer 3
     expect(sniffFormatFromBytes(b(0xff, 0xf1, 0x50, 0x80), 'x')).toEqual(audio); // ADTS AAC
     expect(sniffFormatFromBytes(b(0, 0, 0, 0x20, 'ftypM4A '), 'x')).toEqual(audio);
+    // a HEIC / AVIF photo shares the ftyp container but is not a recording (it goes to the Scan offer)
+    expect(sniffFormatFromBytes(b(0, 0, 0, 0x18, 'ftypheic', 0, 0, 0, 0), 'IMG_0001.HEIC')).not.toEqual(audio);
+    expect(sniffFormatFromBytes(b(0, 0, 0, 0x18, 'ftypavif', 0, 0, 0, 0), 'photo.avif')).not.toEqual(audio);
+    expect(sniffFormatFromBytes(b(0, 0, 0, 0x18, 'ftypmif1', 0, 0, 0, 0), 'x')).not.toEqual(audio);
     expect(sniffFormatFromBytes(b('OggS', 0), 'x')).toEqual(audio);
     expect(sniffFormatFromBytes(b('fLaC', 0), 'x')).toEqual(audio);
     expect(sniffFormatFromBytes(b('FORM', 0, 0, 0, 0, 'AIFF'), 'x')).toEqual(audio);
