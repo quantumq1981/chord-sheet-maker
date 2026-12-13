@@ -14,6 +14,18 @@ chord sheet** (repo `chord-sheet-maker-pro`, plan in its `docs/UI-REDESIGN-HANDO
 re-vendor `recognitionEngine.mjs` from Tab-Translator-Pro so `readChord` exists). Results of (2) and progress on (3)
 are written into this section and Pro's handoff as they happen.
 
+**Status (2026-12-13):** (1) **PR #269** — green CI, no Codex findings, waiting for the owner to merge. (2) **Limrun run, iPhone
+iOS 26 Safari, live site** — passed: Write → New tab Guitar → fret 5 → Library lists "Untitled · open in Write · Guitar ·
+8 bars"; after a reload the song is still there (IndexedDB works in Safari); ⋯ menu; Delete is disabled for the open song
+and says why; native select → New setlist + toast; Play set loads the song into Chart. Findings, not yet fixed: (a) the
+**set bar ("Setlist 1 · 1 of 1") did NOT show in Safari** after Play set, twice (Chromium shows it; the deployed bundle has
+it; `playSetAt` sets `setFileRef` then `setPlaySet` after `showInChart` — no Safari-only await found). Not reproduced:
+the instance timed out and **Limrun has no credits left** (`create-ios-simulator` refused), so check on a real iPhone,
+or with WebKit Playwright where available; (b) a downward swipe at the top of Chart triggers Safari's pull-to-refresh,
+which reloads the app to Open (expected browser behaviour, but it drops the loaded chart — consider `overscroll-behavior`);
+(c) toasts are ~110 px wide on the phone and wrap; (d) the Setlists "New setlist" button is 29 px tall (< 44 px target).
+Back up was not checked. (3) Pro Phase 7: see Pro's `docs/UI-REDESIGN-HANDOFF.md`.
+
 **Role now:** this repo is the family's **score & tab editor**, the *Write* stage of recognize → **write** → finish
 (Tab Translator Pro → Chord Sheet Maker → Chord Sheet Maker Pro). Rules shared by all three apps:
 `docs/FAMILY-DESIGN.md` (identical in each repo). Design canvas: https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs
