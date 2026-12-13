@@ -24,6 +24,15 @@ the instance timed out and **Limrun has no credits left** (`create-ios-simulator
 or with WebKit Playwright where available; (b) a downward swipe at the top of Chart triggers Safari's pull-to-refresh,
 which reloads the app to Open (expected browser behaviour, but it drops the loaded chart — consider `overscroll-behavior`);
 (c) toasts are ~110 px wide on the phone and wrap; (d) the Setlists "New setlist" button is 29 px tall (< 44 px target).
+**Fixed 2026-12-13 (branch `claude/nice-goodall-o6x4xq`)** — all four, checked in Chromium with the iPhone 13 profile
+(390 px) and at 1366: (a) **reproduced** — not Safari-only: after Play set, AlphaTab's player cursor smooth-scrolls the
+page ~209 px to the score (`doScroll` → `scrollToY`), taking the set bar off the top; the Library's scroll position also
+carried into Chart. Now the set bar is **sticky** (Previous / Next stay reachable while a long chart scrolls) and each
+place keeps **its own scroll position** (a place not seen yet, or Chart after a new file, opens at its top; a layout
+effect so the switch's clamp scroll isn't counted for the old place). (b) `overscroll-behavior-y: none` on html/body
+(iOS 16+ Safari honours it — **confirm on a real iPhone**). (c) toasts were shrink-to-fit from `left: 50%` = half the
+screen → `width: max-content` (195 → 359 px at 390). (d) `.btn-primary` joins the 44 px touch rule. Guard:
+`src/shell/__tests__/phoneFit.test.ts`.
 Back up was not checked. (3) Pro Phase 7 **built**: chord-sheet-maker-pro **PR #409** (engine re-vendored + the chord sheet); details in Pro's `docs/UI-REDESIGN-HANDOFF.md`.
 
 **Role now:** this repo is the family's **score & tab editor**, the *Write* stage of recognize → **write** → finish

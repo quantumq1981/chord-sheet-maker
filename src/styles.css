@@ -93,6 +93,8 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; }
+/* An app, not a page: a pull at the top must not reload it (iOS Safari's pull-to-refresh dropped the open chart). */
+html, body { overscroll-behavior-y: none; }
 
 /* ─── App shell ─────────────────────────────────────────────────────────────── */
 
@@ -1972,6 +1974,8 @@ select:disabled {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
+  /* Shrink-to-fit from left: 50% only has half the screen to fill, so a toast wrapped at ~110 px on a phone. */
+  width: max-content;
   bottom: calc(80px + env(safe-area-inset-bottom));
   z-index: 60;
   max-width: min(92vw, 560px);
@@ -2108,7 +2112,7 @@ details.share-group > summary,
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
 @media (pointer: coarse) {
-  .icon-btn, .btn-quiet, .btn-share, .transport__btn, .btn-sm, .btn-view { min-height: 44px; min-width: 44px; }
+  .icon-btn, .btn-quiet, .btn-primary, .btn-share, .transport__btn, .btn-sm, .btn-view { min-height: 44px; min-width: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2307,7 +2311,8 @@ details.share-group > summary,
 .library-backup .setting-hint { flex-basis: 100%; margin: 0; }
 .library-place .status-line { display: flex; align-items: center; gap: var(--space-2); }
 .library-place .status-line .btn-quiet { margin-left: auto; }
-.set-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--brand-light); border-bottom: 1px solid var(--brand-border); }
+/* Sticky: Previous / Next stay in reach while a long chart scrolls. */
+.set-bar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--brand-light); border-bottom: 1px solid var(--brand-border); }
 .set-bar__name { flex: 1 1 auto; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .library-tab:hover { background: none; color: var(--text); }
 .library-tab[aria-selected='true']:hover { color: var(--brand); }

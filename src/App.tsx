@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { jsPDF } from 'jspdf';
 import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import {
@@ -2091,6 +2091,25 @@ else{window.addEventListener('load',go,{once:true});}
   useEffect(() => {
     setChordProUi((p) => (p.enharmonicStyle === transposeEnharmonic ? p : { ...p, enharmonicStyle: transposeEnharmonic }));
   }, [transposeEnharmonic]);
+
+  // Each place keeps its own scroll position; a place not seen yet (or Chart after a new file)
+  // opens at its top. The page is one scroller shared by every place, so without this a place opened
+  // from far down another one (Library → Setlists → Play set) started scrolled past its own top.
+  const shownPlaceRef = useRef(place);
+  const placeScrollRef = useRef<Partial<Record<PlaceId, number>>>({});
+  useEffect(() => {
+    const onScroll = () => { placeScrollRef.current[shownPlaceRef.current] = window.scrollY; };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  useLayoutEffect(() => { delete placeScrollRef.current.chart; }, [loadedFilename]);
+  // Layout effect: runs before the scroll event of the switch (the browser clamping a long place's
+  // position to a short one's height) is delivered, so that event is never counted for the old place.
+  useLayoutEffect(() => {
+    if (shownPlaceRef.current === place) return;
+    shownPlaceRef.current = place;
+    window.scrollTo(0, placeScrollRef.current[place] ?? 0);
+  }, [place]);
 
   const chartMode = appMode === 'empty' ? null : appMode;
   // Only real MusicXML counts (an OpenLyrics or other XML file has no score to export).
