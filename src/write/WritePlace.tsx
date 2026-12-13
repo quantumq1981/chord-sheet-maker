@@ -183,6 +183,9 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
   const micAvailable = useMemo(() => hasMicrophone(), []);
   const [mic, setMic] = useState<{ state: 'off' | 'connecting' | 'on'; midi: number | null; level: number }>({ state: 'off', midi: null, level: 0 });
   const micRef = useRef<MicConnection | null>(null);
+  // Bumped whenever the mic is let go (toggle off, leaving Write, unmount): a connection
+  // that resolves after that (the permission prompt is async) is stopped at once.
+  const micGenRef = useRef(0);
   // The length a played note gets when it lands on a rest: the last length key pressed.
   const [stepLen, setStepLen] = useState<StepLength>({ dur: 4, dots: 0 });
   const stepLenRef = useRef(stepLen);
@@ -333,6 +336,7 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     }
   }, []);
   const stopMic = useCallback(() => {
+    micGenRef.current++;
     micRef.current?.stop();
     micRef.current = null;
     setMic({ state: 'off', midi: null, level: 0 });
@@ -341,15 +345,19 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
     const h = historyRef.current;
     const tr = h ? h.present.score.tracks[clampCursor(h.present.score, h.present.cursor).track] : undefined;
     setMic((m) => ({ ...m, state: 'connecting' }));
+    const gen = ++micGenRef.current;
     try {
-      micRef.current = await connectMicrophone({
+      const conn = await connectMicrophone({
         tuning: tr?.tuning ?? [40, 45, 50, 55, 59, 64],
         capo: tr?.capo ?? 0,
         // Notes only count while a take records; the readout shows them either way.
         onEvent: (e) => { if (recordingRef.current) takeEventsRef.current.push(e); },
       });
+      if (gen !== micGenRef.current) { conn.stop(); return; } // let go while it was connecting
+      micRef.current = conn;
       setMic((m) => ({ ...m, state: 'on' }));
     } catch (e) {
+      if (gen !== micGenRef.current) return;
       micRef.current = null;
       setMic({ state: 'off', midi: null, level: 0 });
       setMessage({ text: e instanceof Error ? e.message : String(e), error: true });
@@ -408,8 +416,8 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
 
   // Leaving Write (or the page) lets the keyboard go.
   useEffect(() => { if (!active && midiRef.current) { cancelTake(); stopMidi(); } }, [active, stopMidi, cancelTake]);
-  useEffect(() => { if (!active && micRef.current) { cancelTake(); stopMic(); } }, [active, stopMic, cancelTake]);
-  useEffect(() => () => { metroRef.current?.stop(); midiRef.current?.disconnect(); micRef.current?.stop(); }, []);
+  useEffect(() => { if (!active && (micRef.current || mic.state === 'connecting')) { cancelTake(); stopMic(); } }, [active, stopMic, cancelTake, mic.state]);
+  useEffect(() => () => { micGenRef.current++; metroRef.current?.stop(); midiRef.current?.disconnect(); micRef.current?.stop(); }, []);
   // The mic listens for the cursor track's range (tuning + capo).
   const micTrack = score?.tracks[cursor.track];
   const micRangeKey = micTrack ? `${micTrack.tuning.join(',')}|${micTrack.capo}` : '';

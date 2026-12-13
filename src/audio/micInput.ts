@@ -74,61 +74,77 @@ export async function connectMicrophone(opts: { tuning: readonly number[]; capo:
     releaseRecord();
     throw new Error(micErrorSentence(e));
   }
-  const ctx = newAudioContext();
-  await ctx.resume().catch(() => undefined);
-  const sr = ctx.sampleRate;
-  const track = stream.getAudioTracks()[0];
-  const inputLatencyMs = ((track?.getSettings() as MediaTrackSettings & { latency?: number }).latency ?? 0) * 1000;
-  let offset = Infinity;
-  const measure = () => { offset = Math.min(offset, performance.now() - ctx.currentTime * 1000); };
-  const toMs = (frame: number) => offset + (frame / sr) * 1000 - inputLatencyMs;
-
-  let analyser: MicAnalyser = createMicAnalyser({ sampleRate: sr, tuning: opts.tuning, capo: opts.capo, toMs });
-  const onBlock = (samples: Float32Array, frame: number) => {
-    measure();
-    for (const e of analyser.push(samples, frame)) opts.onEvent(e);
-  };
-
-  const source = ctx.createMediaStreamSource(stream);
-  const sink = ctx.createGain();
-  sink.gain.value = 0; // the tap must be pulled by the graph, but the mic is never played back
-  sink.connect(ctx.destination);
-  let tap: AudioNode;
+  // Everything after permission is torn down on any failure (and on stop): the stream's
+  // tracks, the nodes, the context, the Blob URL and the iOS record claim, each once.
+  let ctx: AudioContext | null = null;
   let blobUrl: string | null = null;
-  if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
-    blobUrl = URL.createObjectURL(new Blob([TAP_SOURCE], { type: 'text/javascript' }));
-    await ctx.audioWorklet.addModule(blobUrl);
-    const node = new AudioWorkletNode(ctx, 'csm-mic-tap', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
-    node.port.onmessage = (ev: MessageEvent<{ frame: number; samples: Float32Array }>) => onBlock(ev.data.samples, ev.data.frame);
-    tap = node;
-  } else {
-    const node = ctx.createScriptProcessor(TAP_BLOCK, 1, 1);
-    node.onaudioprocess = (ev) => {
-      // The input block ends where its output block starts.
-      const frame = Math.round(ev.playbackTime * sr) - TAP_BLOCK;
-      onBlock(new Float32Array(ev.inputBuffer.getChannelData(0)), frame);
-    };
-    tap = node;
-  }
-  source.connect(tap).connect(sink);
-  measure();
-
-  let stopped = false;
-  return {
-    ctx,
-    current: () => analyser.current(),
-    setRange(tuning, capo) {
-      analyser = createMicAnalyser({ sampleRate: sr, tuning, capo, toMs });
-    },
-    flush: (atMs) => analyser.flush(atMs),
-    stop() {
-      if (stopped) return;
-      stopped = true;
-      try { source.disconnect(); tap.disconnect(); sink.disconnect(); } catch { /* already gone */ }
-      for (const t of stream.getTracks()) t.stop();
-      if (blobUrl) URL.revokeObjectURL(blobUrl);
-      void ctx.close();
-      releaseRecord();
-    },
+  const nodes: AudioNode[] = [];
+  let tornDown = false;
+  const teardown = () => {
+    if (tornDown) return;
+    tornDown = true;
+    for (const n of nodes) { try { n.disconnect(); } catch { /* already gone */ } }
+    for (const t of stream.getTracks()) t.stop();
+    if (blobUrl) URL.revokeObjectURL(blobUrl);
+    if (ctx) void ctx.close().catch(() => undefined);
+    releaseRecord();
   };
+
+  try {
+    const ac = newAudioContext();
+    ctx = ac;
+    await ac.resume().catch(() => undefined);
+    const sr = ac.sampleRate;
+    const track = stream.getAudioTracks()[0];
+    const inputLatencyMs = ((track?.getSettings() as MediaTrackSettings & { latency?: number }).latency ?? 0) * 1000;
+    let offset = Infinity;
+    const measure = () => { offset = Math.min(offset, performance.now() - ac.currentTime * 1000); };
+    const toMs = (frame: number) => offset + (frame / sr) * 1000 - inputLatencyMs;
+
+    let analyser: MicAnalyser = createMicAnalyser({ sampleRate: sr, tuning: opts.tuning, capo: opts.capo, toMs });
+    const onBlock = (samples: Float32Array, frame: number) => {
+      if (tornDown) return;
+      measure();
+      for (const e of analyser.push(samples, frame)) opts.onEvent(e);
+    };
+
+    const source = ac.createMediaStreamSource(stream);
+    nodes.push(source);
+    const sink = ac.createGain();
+    nodes.push(sink);
+    sink.gain.value = 0; // the tap must be pulled by the graph, but the mic is never played back
+    sink.connect(ac.destination);
+    let tap: AudioNode;
+    if (ac.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
+      blobUrl = URL.createObjectURL(new Blob([TAP_SOURCE], { type: 'text/javascript' }));
+      await ac.audioWorklet.addModule(blobUrl);
+      const node = new AudioWorkletNode(ac, 'csm-mic-tap', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
+      node.port.onmessage = (ev: MessageEvent<{ frame: number; samples: Float32Array }>) => onBlock(ev.data.samples, ev.data.frame);
+      tap = node;
+    } else {
+      const node = ac.createScriptProcessor(TAP_BLOCK, 1, 1);
+      node.onaudioprocess = (ev) => {
+        // The input block ends where its output block starts.
+        const frame = Math.round(ev.playbackTime * sr) - TAP_BLOCK;
+        onBlock(new Float32Array(ev.inputBuffer.getChannelData(0)), frame);
+      };
+      tap = node;
+    }
+    nodes.push(tap);
+    source.connect(tap).connect(sink);
+    measure();
+
+    return {
+      ctx: ac,
+      current: () => analyser.current(),
+      setRange(tuning, capo) {
+        analyser = createMicAnalyser({ sampleRate: sr, tuning, capo, toMs });
+      },
+      flush: (atMs) => analyser.flush(atMs),
+      stop: teardown,
+    };
+  } catch (e) {
+    teardown();
+    throw new Error(micErrorSentence(e));
+  }
 }
