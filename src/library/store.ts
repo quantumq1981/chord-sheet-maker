@@ -137,23 +137,41 @@ export function createLibraryStore(backend: LibraryBackend, opts: { now?: () => 
     state = { ...state, ...patch };
     for (const fn of [...listeners]) fn();
   };
-  /** Run backend writes in order; a failure is reported (writeFailed), never thrown, and the next good write clears it. */
-  const write = (f: () => Promise<void>) => {
+  /**
+   * Records whose last write failed ('song:<id>' / 'list:<id>'). The warning (writeFailed) stays while any is
+   * left; after each good write the failed ones are tried again from their current copy (or deleted, if gone).
+   */
+  const failed = new Set<string>();
+  /** Run backend writes in order, one record at a time; a failure is recorded, never thrown. */
+  const write = (key: string, f: () => Promise<void>) => {
     chain = chain.then(f).then(
-      () => { if (state.writeFailed) set({ writeFailed: false }); },
-      () => { if (!state.writeFailed) set({ writeFailed: true }); },
+      () => { failed.delete(key); retryFailed(key); syncFailed(); },
+      () => { failed.add(key); syncFailed(); },
     );
-    return chain;
+    // Retries are queued while this write settles: the caller waits for them too.
+    return chain.then(() => chain);
+  };
+  const syncFailed = () => { if (state.writeFailed !== failed.size > 0) set({ writeFailed: failed.size > 0 }); };
+  /** After a good write, try each failed record once more (not the one that just succeeded). */
+  const retryFailed = (justSaved: string) => {
+    for (const key of [...failed]) {
+      if (key === justSaved) continue;
+      const [kind, id] = [key.slice(0, 4), key.slice(5)];
+      const attempt = kind === 'song'
+        ? () => { const r = state.songs.find((x) => x.id === id); return r ? backend.putSong(r) : backend.deleteSong(id); }
+        : () => { const l = state.setlists.find((x) => x.id === id); return l ? backend.putSetlist(l) : backend.deleteSetlist(id); };
+      chain = chain.then(attempt).then(() => { failed.delete(key); syncFailed(); }, () => { /* still failing: kept */ });
+    }
   };
   /** `a` is a later time than `b` (dates compared as times, whatever their written form). */
   const later = (a: string, b: string) => Date.parse(a) > Date.parse(b);
   const putSong = (r: SongRecord) => {
     set({ songs: [...state.songs.filter((s) => s.id !== r.id), r] });
-    return write(() => backend.putSong(r));
+    return write(`song:${r.id}`, () => backend.putSong(r));
   };
   const putSetlist = (l: Setlist) => {
     set({ setlists: [...state.setlists.filter((s) => s.id !== l.id), l] });
-    return write(() => backend.putSetlist(l));
+    return write(`list:${l.id}`, () => backend.putSetlist(l));
   };
 
   return {
@@ -182,7 +200,7 @@ export function createLibraryStore(backend: LibraryBackend, opts: { now?: () => 
     async deleteSong(id) {
       forgotten.add(id);
       set({ songs: state.songs.filter((s) => s.id !== id) });
-      await write(() => backend.deleteSong(id));
+      await write(`song:${id}`, () => backend.deleteSong(id));
       for (const l of state.setlists) {
         if (l.songIds.includes(id)) await putSetlist({ ...l, songIds: l.songIds.filter((x) => x !== id), updatedAt: now() });
       }
@@ -205,7 +223,7 @@ export function createLibraryStore(backend: LibraryBackend, opts: { now?: () => 
     putSetlist,
     async deleteSetlist(id) {
       set({ setlists: state.setlists.filter((l) => l.id !== id) });
-      await write(() => backend.deleteSetlist(id));
+      await write(`list:${id}`, () => backend.deleteSetlist(id));
     },
     async restore(text) {
       const parsed = parseBackup(text);
@@ -233,12 +251,12 @@ export function createLibraryStore(backend: LibraryBackend, opts: { now?: () => 
     async undoRestore(u) {
       for (const id of u.addedSongIds) {
         set({ songs: state.songs.filter((s) => s.id !== id) });
-        await write(() => backend.deleteSong(id));
+        await write(`song:${id}`, () => backend.deleteSong(id));
       }
       for (const r of u.songs) await putSong(r);
       for (const id of u.addedSetlistIds) {
         set({ setlists: state.setlists.filter((l) => l.id !== id) });
-        await write(() => backend.deleteSetlist(id));
+        await write(`list:${id}`, () => backend.deleteSetlist(id));
       }
       for (const l of u.setlists) await putSetlist(l);
     },

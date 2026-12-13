@@ -1,6 +1,30 @@
 # Session Handoff — chord-sheet-maker
 
-## ▶ Start here (updated 2026-12-12, W4 Library built)
+## ▶ Start here (updated 2026-12-12, W4 Library done; now: device pass + Pro Phase 7)
+
+### Where the owner left the work (2026-12-12) — read first in a fresh session
+The owner asked for, in order: (1) **fix the Library save-warning gap** (Codex P2 on #268: a later good write
+cleared the warning while the failed song was still unsaved) — done on branch `claude/brave-turing-cmttg0`, see
+CLAUDE.md "Phase W4"; (2) **a phone run on Limrun** (cloud iOS simulator, the owner OK'd it — tools
+`mcp__Limrun__create-ios-simulator`, `ios-open-url`, `ios-use`, `ios-screenshot-and-element-tree`; read the element
+tree, not only the screenshot; delete the instance when done) against the live sites
+`https://quantumq1981.github.io/chord-sheet-maker/` (Library: Write → New tab → type → Library lists it → reload →
+still there; setlist + Play set; Back up — the simulator can't judge audio or show print); (3) **begin Pro Phase 7, the
+chord sheet** (repo `chord-sheet-maker-pro`, plan in its `docs/UI-REDESIGN-HANDOFF.md` → Phase 7; first step:
+re-vendor `recognitionEngine.mjs` from Tab-Translator-Pro so `readChord` exists). Results of (2) and progress on (3)
+are written into this section and Pro's handoff as they happen.
+
+**Status (2026-12-13):** (1) **PR #269** — green CI, no Codex findings, waiting for the owner to merge. (2) **Limrun run, iPhone
+iOS 26 Safari, live site** — passed: Write → New tab Guitar → fret 5 → Library lists "Untitled · open in Write · Guitar ·
+8 bars"; after a reload the song is still there (IndexedDB works in Safari); ⋯ menu; Delete is disabled for the open song
+and says why; native select → New setlist + toast; Play set loads the song into Chart. Findings, not yet fixed: (a) the
+**set bar ("Setlist 1 · 1 of 1") did NOT show in Safari** after Play set, twice (Chromium shows it; the deployed bundle has
+it; `playSetAt` sets `setFileRef` then `setPlaySet` after `showInChart` — no Safari-only await found). Not reproduced:
+the instance timed out and **Limrun has no credits left** (`create-ios-simulator` refused), so check on a real iPhone,
+or with WebKit Playwright where available; (b) a downward swipe at the top of Chart triggers Safari's pull-to-refresh,
+which reloads the app to Open (expected browser behaviour, but it drops the loaded chart — consider `overscroll-behavior`);
+(c) toasts are ~110 px wide on the phone and wrap; (d) the Setlists "New setlist" button is 29 px tall (< 44 px target).
+Back up was not checked. (3) Pro Phase 7 **built**: chord-sheet-maker-pro **PR #409** (engine re-vendored + the chord sheet); details in Pro's `docs/UI-REDESIGN-HANDOFF.md`.
 
 **Role now:** this repo is the family's **score & tab editor**, the *Write* stage of recognize → **write** → finish
 (Tab Translator Pro → Chord Sheet Maker → Chord Sheet Maker Pro). Rules shared by all three apps:

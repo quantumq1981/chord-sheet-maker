@@ -297,8 +297,9 @@ Design: `docs/superpowers/specs/2026-12-12-w4-library-design.md`; plan: `docs/su
   setlist ops that never mutate, `buildBackup` / `parseBackup`; `isSongRecord` checks artist and every cursor field).
   `src/library/store.ts`: `createLibraryStore(backend)` — in-memory state + `subscribe` (React `useSyncExternalStore`),
   writes to the backend **one at a time, in order** and never throws: storage that won't open sets `available:false`
-  ("this browser won't keep songs"); a single failed write sets `writeFailed` ("the last change couldn't be saved;
-  earlier songs are kept"), cleared by the next good write. Write keeps working either way. `idbBackend('csm-library')` (stores `songs`, `setlists`, keyPath
+  ("this browser won't keep songs"); a failed write adds that record to a failed set (`writeFailed` = any left: "the last change couldn't be
+  saved; earlier songs are kept"); after each good write the failed records are tried again from their current copy
+  (or deleted, if gone), and the warning goes only when none is left (Codex P2 on #268, fixed 2026-12-12). Write keeps working either way. `idbBackend('csm-library')` (stores `songs`, `setlists`, keyPath
   `id`), `memoryBackend()` for tests. `saveWork` skips unchanged work (opening a song must not move it to the top);
   `deleteSong` forgets the id (a later autosave can't resurrect it) and removes it from setlists.
 - **Migration:** the old single slot `localStorage["csm:write:v1"]` (still Write's reload copy) now carries `id`
