@@ -123,6 +123,7 @@ Each row says what it is for in one short line. Format names stay as accessible 
 | W4 | Lab | **Library**: every piece of Write work is a song that saves itself (opened files don't join); search, open in Write or Chart, duplicate, rename, delete with Undo; setlists with order and Play set (Chart + Previous / Next); Back up / Restore (one `.json`) ✅ 2026-12-12 |
 | W5 | Lab | **Fast entry**: Type chords — a typed progression (bars, holds, repeats, sections) voiced on the track's strings and played in a pattern, one undo ✅ 2026-12-13; Ask — plain English → the same validated edits, with the user's own Claude key ✅ 2026-12-13 |
 | W6 | Lab | **Audio in**: live mic into the take (single notes, real time; Safari too) ✅ 2026-12-13, then a recorded file → tab + chord names in the browser ✅ 2026-12-13; full mixes stay TTP's |
+| K | TTP · Pro · Lab | **One Key control**: choosing a key MOVES the chords there (the step from the written key shown, − / + a semitone); naming the written key without moving anything is a separate, labelled correction ("Written in", Chart settings). An edited chord is marked ✎, never "*" ("G6*" read as G6♯). TTP ✅ 2026-12-18; Pro (its Key chip renames the header while ▲▼ transposes) and the Lab next |
 
 ## 6. Checklist for any UI change
 
