@@ -1047,3 +1047,5 @@ then its Audio panel with the score attached, so a recording of the song is read
 Tab Translator Pro fused its key controls (choosing a key transposes; renaming the written key is a separate, labelled
 correction; edited chords marked ✎, never "*"). `docs/FAMILY-DESIGN.md` §5 gained row **K** (identical in all three repos).
 Pending here: check Write / Chart for the same split before adding a key picker. No behaviour change in this commit.
+Chord Sheet Maker Pro did its side on 2026-12-18 (its #413: the Key chip is a key picker that moves the chart, "Written
+in" in Chart settings renames; row K updated in all three repos). This app is now the only one left on row K.
