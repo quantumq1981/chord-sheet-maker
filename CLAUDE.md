@@ -1041,3 +1041,9 @@ code change in this repo was required.
 (documented in `docs/HANDOFF-CONTRACT.md`; additive, `v` stays 1). Tab Translator Pro opens it and
 then its Audio panel with the score attached, so a recording of the song is read WITH the score
 (Tab-Translator-Pro `docs/SCORE-AUDIO-LINK.md`). ~3 MB base64 guard as in Pro's sender.
+
+## FAMILY-DESIGN: row K — one Key control (2026-12-18)
+
+Tab Translator Pro fused its key controls (choosing a key transposes; renaming the written key is a separate, labelled
+correction; edited chords marked ✎, never "*"). `docs/FAMILY-DESIGN.md` §5 gained row **K** (identical in all three repos).
+Pending here: check Write / Chart for the same split before adding a key picker. No behaviour change in this commit.
