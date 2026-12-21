@@ -38,9 +38,10 @@ Claude key), **W6 audio in** (part 1 ✅ live mic into the take; part 2 ✅ reco
   ("The typed contract", "Hub reference", "Reserved — blhq:inbox:v1").
 - **`src/family/familyContract.ts` is the single source of truth** for every hand-off channel (keys, paths,
   envelope types, readers that never throw, builders with the 4.5 M-character budget, `HubRef`,
-  `csmpnHeader`). Pure: no imports, no DOM. Tests `src/family/__tests__/familyContract.test.ts` (55, incl.
+  `csmpnHeader`). Pure: no imports, no DOM. Tests `src/family/__tests__/familyContract.test.ts` (56, incl.
   this repo's shipped `parseEditEnvelope` / `buildScanEnvelope` against it); golden fixtures
-  `src/family/fixtures/`. 4 mutations of the safety rules, all caught.
+  `src/family/fixtures/`. 5 mutations of the safety rules, all caught. Builders stamp `v`/`source`/`createdAt`/`hub`
+  AFTER the input fields, so rebuilding a received envelope never keeps the old sender (Codex P2 on #276).
 - **Vendoring:** `node scripts/build-family-contract.mjs` → `src/family/vendor/family-contract.js` (UMD,
   sha-stamped; the suite fails when stale). Copy it byte-for-byte (+ fixtures) into other repos — never edit a
   copy. Vendored in BandLeaderHQ so far; TTP and Pro get it in Phase 2, when they first send to the hub.

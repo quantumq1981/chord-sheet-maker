@@ -1,5 +1,5 @@
 /* family-contract.js — GENERATED from chord-sheet-maker src/family/familyContract.ts. Do not edit.
- * family-contract-stamp: version=1.0.0; src-sha256=8e183bebe4314b5349984a7dc71de4169c681a5267ba313a065646ec92334643; body-sha256=19757c59729f710ffa9968a9df233a93893fedb9a4915defab4811c5bfbc9040
+ * family-contract-stamp: version=1.0.0; src-sha256=1dfe5b28200e8d21f2e5bf6310f80256b771b673f310d1dfa77b79d5cd8ac475; body-sha256=51a79168c8d7156ab6285af5d6bcf264d677fa25943fb777fe3ce118e54d04bc
  */
 'use strict';
 (function (root, factory) {
@@ -319,7 +319,10 @@ function finish(channel, candidate, sender) {
     const source = optString(sender.source, MAX_ID);
     if (!source)
         return { ok: false, reason: 'The sending app has no name.' };
-    const draft = { v: 1, source, createdAt: ((_a = sender.now) !== null && _a !== void 0 ? _a : new Date()).toISOString(), ...candidate };
+    // The candidate first, then the sender's stamp: a candidate that is itself an envelope (structural
+    // typing allows it) must not keep another sender's v / source / createdAt / hub.
+    const draft = { ...candidate, v: 1, source, createdAt: ((_a = sender.now) !== null && _a !== void 0 ? _a : new Date()).toISOString() };
+    delete draft.hub;
     const hub = sender.hub ? readHubRef(sender.hub) : null;
     if (sender.hub && !hub)
         return { ok: false, reason: 'The song reference is not valid.' };

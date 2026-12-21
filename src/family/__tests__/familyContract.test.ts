@@ -162,6 +162,18 @@ describe('builders', () => {
     const r = FC.buildChartEnvelope({ formats: { musicxml: 'x'.repeat(FC.MAX_ENVELOPE_CHARS) } }, sender);
     expect(r.ok).toBe(false);
   });
+  it('restamp a received envelope with the new sender (and drop its old hub)', () => {
+    const received = FC.readChartEnvelope(fixture('chart.valid.hub.json'));
+    expect(received.ok).toBe(true);
+    if (!received.ok) return;
+    const later = new Date('2027-01-01T00:00:00.000Z');
+    const r = FC.buildChartEnvelope(received.value, { source: 'chord-sheet-maker-pro', now: later });
+    expect(r.ok && r.value.source).toBe('chord-sheet-maker-pro');
+    expect(r.ok && r.value.createdAt).toBe(later.toISOString());
+    expect(r.ok && r.value.hub).toBeUndefined();
+    const withHub = FC.buildChartEnvelope(received.value, { source: 'x', hub: { ...HUB, songId: 'other' } });
+    expect(withHub.ok && withHub.value.hub?.songId).toBe('other');
+  });
   it('refuse without a sender name', () => {
     expect(FC.buildLyricsEnvelope({ lyrics: 'la' }, { source: ' ' }).ok).toBe(false);
   });

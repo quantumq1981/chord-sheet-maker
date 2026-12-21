@@ -396,7 +396,10 @@ export type BuildResult<T> = { ok: true; value: T; json: string } | { ok: false;
 function finish<C extends ChannelId>(channel: C, candidate: Record<string, unknown>, sender: SenderInfo): BuildResult<EnvelopeByChannel[C]> {
   const source = optString(sender.source, MAX_ID);
   if (!source) return { ok: false, reason: 'The sending app has no name.' };
-  const draft: Record<string, unknown> = { v: 1, source, createdAt: (sender.now ?? new Date()).toISOString(), ...candidate };
+  // The candidate first, then the sender's stamp: a candidate that is itself an envelope (structural
+  // typing allows it) must not keep another sender's v / source / createdAt / hub.
+  const draft: Record<string, unknown> = { ...candidate, v: 1, source, createdAt: (sender.now ?? new Date()).toISOString() };
+  delete draft.hub;
   const hub = sender.hub ? readHubRef(sender.hub) : null;
   if (sender.hub && !hub) return { ok: false, reason: 'The song reference is not valid.' };
   if (hub) draft.hub = hub;
