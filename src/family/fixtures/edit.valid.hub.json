@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "source": "bandleaderhq",
+  "filename": "riff.xml",
+  "b64": "PHg+PC94Pg==",
+  "open": "chart",
+  "hub": {
+    "app": "bandleaderhq",
+    "bandId": "band_1",
+    "songId": "song_42",
+    "returnTo": "/Setlist-Generator-v3.0.1-bandmgtpro/?song=song_42"
+  }
+}

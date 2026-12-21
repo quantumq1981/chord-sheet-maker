@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "song": {
+    "title": "T"
+  },
+  "artifacts": [
+    {
+      "kind": "chart",
+      "format": "gp",
+      "name": "a.gp",
+      "text": "x"
+    }
+  ]
+}

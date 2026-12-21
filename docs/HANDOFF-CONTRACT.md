@@ -307,5 +307,54 @@ Hands a **score or tab** to **`chord-sheet-maker`** to be edited by hand in its 
 
 ---
 
+## The typed contract — `src/family/familyContract.ts` (added 2026-12-21)
+
+Everything in this document now also exists as **one executable module**: `src/family/familyContract.ts`
+(pure, no imports, no DOM). It exports the channel table (`CHANNELS`, `APP_PATHS`, `channelUrl`), a type for
+every envelope, a **reader** per channel that never throws (`readChartEnvelope`, `readDecodeEnvelope`,
+`readLyricsEnvelope`, `readEditEnvelope`, `readHubInboxEnvelope`, `readEnvelope(channel, raw)` →
+`{ ok, value } | { ok: false, reason }`), a **builder** per channel that stamps `source` + `createdAt`,
+validates through the reader and refuses anything over `MAX_ENVELOPE_CHARS` (4.5 M characters), plus
+`HubRef`, `csmpnHeader` and `bytesToBase64`.
+
+- **Golden fixtures** `src/family/fixtures/*.json` (`<channel>.valid*.json` / `<channel>.invalid*.json`),
+  written as the shipped senders write them; every repo that vendors the contract runs them.
+- **Vendoring:** `node scripts/build-family-contract.mjs` writes `src/family/vendor/family-contract.js`, a
+  UMD copy (`window.FamilyContract` / `module.exports`) stamped with the sha256 of the TS source and of
+  its own body; `--check` fails when it is stale, and so does the vitest suite. Other repos copy that file
+  byte-for-byte and re-hash its body in their own tests. **Change the TS here, regenerate, then copy** —
+  never edit a vendored copy. Vendored today in: BandLeaderHQ (`vendor/family-contract.js`).
+- Readers accept what today's senders write (`source`/`createdAt` optional); builders are stricter.
+
+## Hub reference — `hub` (optional on every channel, added 2026-12-21)
+
+BandLeaderHQ (`/Setlist-Generator-v3.0.1-bandmgtpro/`) is the family's hub: it owns songs, setlists and
+gigs. Any envelope may carry the song a piece of work belongs to:
+
+```json
+"hub": { "app": "bandleaderhq", "bandId": "<band id>", "songId": "<song id>", "returnTo": "/Setlist-Generator-v3.0.1-bandmgtpro/?song=…" }
+```
+
+- **Additive:** receivers that don't know it ignore it, so no channel's `v` changes.
+- **Pass it through:** an app that sends work on (e.g. Pro → Tab Translator) copies `hub` unchanged, so the
+  result can find its way back to the same song (Phase 2).
+- `returnTo` is a same-origin **path** only (`isSafeReturnPath`: one leading `/`, no `//`, no `\`, no
+  scheme); anything else is dropped. An invalid `hub` is dropped without refusing the envelope.
+- **Sender (implemented 2026-12-21):** BandLeaderHQ — a song attachment's **↗** row: ChordPro / MusicXML
+  text → `csm:handoff:v1`; Guitar Pro / MusicXML / MIDI → `csm:edit:v1`; Guitar Pro / MusicXML / Power Tab
+  / tab PDF → `ttp:decode:v1`; a page photo or PDF → `ttp:decode:v1` with `intent: "scan"`; and **Start a
+  chart in Chord Sheet Maker Pro** (a CSMPN header from the song's details). `source: "bandleaderhq"`.
+
+## Reserved — `blhq:inbox:v1` (→ BandLeaderHQ, `?import=hub`, Phase 2)
+
+Work coming back to the hub: `{ v: 1, source, createdAt, hub?, song: { title, artist?, key?, bpm?, timeSig? },
+artifacts: [{ kind, format, name, text? | b64?, role? }] }` (≤ 16 artifacts; text formats carry `text`,
+binary formats `b64`). The type, reader, builder and fixtures exist in the contract; **no receiver ships
+yet**, so no app should send it until BandLeaderHQ's receiver lands. Phase 2 also moves large bytes to a
+shared IndexedDB inbox so envelopes stay small (the whole origin shares ~5 M characters of localStorage,
+and BandLeaderHQ keeps its library there).
+
+---
+
 ## Versioning
 The key is suffixed `:v1` and the envelope carries `v: 1`. Any breaking change to the schema bumps both (`csm:handoff:v2` / `ttp:decode:v2` / `csm:lyrics:v2` / `csm:edit:v2`), so an old sender and new receiver never silently misinterpret a payload. **Additive, optional fields** that an old receiver can safely ignore (`parts[]`, the `Tempo Map:` header) do **not** bump the version.
