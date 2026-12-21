@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "source": "tab-translator-pro",
+  "title": "Song Title",
+  "formats": {
+    "csmpn": "Title: Song Title\n| C |\n"
+  },
+  "parts": [
+    {
+      "name": "Guitar",
+      "role": "other",
+      "formats": {
+        "csmpn": "Title: Song Title — Guitar\n| C |\n"
+      }
+    },
+    {
+      "name": "Bass",
+      "role": "bass",
+      "formats": {
+        "csmpn": "Title: Song Title — Bass\n| C |\n"
+      }
+    },
+    {
+      "name": "Broken",
+      "formats": {}
+    }
+  ]
+}

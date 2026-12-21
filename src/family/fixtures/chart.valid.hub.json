@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "source": "bandleaderhq",
+  "createdAt": "2026-12-21T12:00:00.000Z",
+  "title": "Mustang Sally",
+  "formats": {
+    "chordpro": "{title: Mustang Sally}\n[C7]Mustang Sally"
+  },
+  "hub": {
+    "app": "bandleaderhq",
+    "bandId": "band_1",
+    "songId": "song_42",
+    "returnTo": "/Setlist-Generator-v3.0.1-bandmgtpro/?song=song_42"
+  }
+}

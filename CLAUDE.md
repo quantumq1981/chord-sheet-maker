@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-13 (Read a page in TTP Scan — `ttp:decode:v1` intent "scan"; W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
+Last updated: 2026-12-21 (typed family contract `src/family/familyContract.ts`, vendored into BandLeaderHQ — the family hub; before that 2026-12-13: Read a page in TTP Scan — `ttp:decode:v1` intent "scan"; W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
 
 ---
 
@@ -28,6 +28,24 @@ https://claude.ai/artifact/UeA7ksxMqGLf4sEYtdbAAs (private). Plan: W1 shell ✅,
 Claude key), **W6 audio in** (part 1 ✅ live mic into the take; part 2 ✅ recorded files) — design `docs/superpowers/specs/2026-12-13-w5-fast-entry-design.md`
 (`docs/FAMILY-DESIGN.md` §5, W4 row added in all three repos 2026-12-12). **Session handoff (state, gotchas, open items, how to verify):
 `docs/SESSION-HANDOFF-AND-INTEGRATION.md` → "Start here".**
+
+## ▶ Family contract + BandLeaderHQ as the hub (2026-12-21) — read first for any hand-off work
+
+- **BandLeaderHQ** (`quantumq1981/Setlist-Generator-v3.0.1-bandmgtpro`, same origin) is now the family's **hub**
+  (owner decision): it owns songs, setlists and gigs; this app and TTP / Pro own artifacts. Phases: 0 typed
+  contract ✅, 1 hub → apps ✅ (BandLeaderHQ only; uses this repo's `csm:edit:v1` receiver unchanged), 2 apps →
+  hub (`blhq:inbox:v1`), 3 setlist push, 4–5 storage + family backup. Plan + spec: `docs/HANDOFF-CONTRACT.md`
+  ("The typed contract", "Hub reference", "Reserved — blhq:inbox:v1").
+- **`src/family/familyContract.ts` is the single source of truth** for every hand-off channel (keys, paths,
+  envelope types, readers that never throw, builders with the 4.5 M-character budget, `HubRef`,
+  `csmpnHeader`). Pure: no imports, no DOM. Tests `src/family/__tests__/familyContract.test.ts` (55, incl.
+  this repo's shipped `parseEditEnvelope` / `buildScanEnvelope` against it); golden fixtures
+  `src/family/fixtures/`. 4 mutations of the safety rules, all caught.
+- **Vendoring:** `node scripts/build-family-contract.mjs` → `src/family/vendor/family-contract.js` (UMD,
+  sha-stamped; the suite fails when stale). Copy it byte-for-byte (+ fixtures) into other repos — never edit a
+  copy. Vendored in BandLeaderHQ so far; TTP and Pro get it in Phase 2, when they first send to the hub.
+- Not yet migrated: `editHandoff.ts` / `scanHandoff.ts` keep their own readers/builders (behaviour-identical;
+  the tests pin them to the contract). Move them onto the contract when next touched.
 
 ## ▶ Phase W1 — the family shell (2026-12-02) — read first for UI work
 

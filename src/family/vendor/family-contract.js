@@ -1,0 +1,435 @@
+/* family-contract.js — GENERATED from chord-sheet-maker src/family/familyContract.ts. Do not edit.
+ * family-contract-stamp: version=1.0.0; src-sha256=8e183bebe4314b5349984a7dc71de4169c681a5267ba313a065646ec92334643; body-sha256=19757c59729f710ffa9968a9df233a93893fedb9a4915defab4811c5bfbc9040
+ */
+'use strict';
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === 'object' && module && module.exports) module.exports = api;
+  else if (root) root.FamilyContract = api;
+})(typeof self !== 'undefined' ? self : (typeof globalThis !== 'undefined' ? globalThis : null), function () {
+  var exports = {};
+// familyContract.ts — the ONE typed definition of how the four family apps hand work to each other.
+//
+//   BandLeaderHQ (the hub: songs, setlists, gigs)        /Setlist-Generator-v3.0.1-bandmgtpro/
+//   Chord Sheet Maker Pro (finish: fake book, Perform)    /chord-sheet-maker-pro/
+//   Chord Sheet Maker (write: score & tab editor)         /chord-sheet-maker/
+//   Tab-Translator-Pro (recognize: tab/PDF/audio → chords) /Tab-Translator-Pro/
+//
+// All four are served from one origin, so they share localStorage. A sender writes ONE envelope under a
+// channel's key and navigates to the receiver with `?import=<param>`; the receiver reads it once and clears it.
+// The prose spec is docs/HANDOFF-CONTRACT.md; this module is its executable form.
+//
+// Rules this file keeps:
+// - Pure: no DOM, no storage, no imports. `btoa` is the only global (browsers and Node ≥ 16).
+// - Readers never throw. Every refusal is `{ ok: false, reason }` with a sentence a toast can show.
+// - Readers accept every envelope the shipped senders write today (optional fields stay optional);
+//   builders are stricter (source + createdAt always set, size checked) so new senders write clean envelopes.
+// - Additive optional fields (`hub`, `parts`, `intent`) never bump `v`. A breaking change bumps the key AND `v`.
+//
+// This file is vendored into the other repos as plain JS by `scripts/build-family-contract.mjs`
+// (src/family/vendor/family-contract.js, with a sha256 stamp). Change it here, regenerate, copy the
+// generated file — never edit a vendored copy.
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.HUB_ARTIFACT_FORMATS = exports.HUB_ARTIFACT_KINDS = exports.MAX_ARTIFACTS = exports.MAX_PARTS = exports.MAX_ENVELOPE_CHARS = exports.CHANNELS = exports.APP_NAMES = exports.APP_PATHS = exports.FAMILY_APPS = exports.FAMILY_ORIGIN = exports.FAMILY_CONTRACT_VERSION = void 0;
+exports.channelUrl = channelUrl;
+exports.isSafeReturnPath = isSafeReturnPath;
+exports.readHubRef = readHubRef;
+exports.readChartEnvelope = readChartEnvelope;
+exports.readDecodeEnvelope = readDecodeEnvelope;
+exports.readLyricsEnvelope = readLyricsEnvelope;
+exports.readEditEnvelope = readEditEnvelope;
+exports.readHubInboxEnvelope = readHubInboxEnvelope;
+exports.readEnvelope = readEnvelope;
+exports.buildChartEnvelope = buildChartEnvelope;
+exports.buildDecodeEnvelope = buildDecodeEnvelope;
+exports.buildLyricsEnvelope = buildLyricsEnvelope;
+exports.buildEditEnvelope = buildEditEnvelope;
+exports.buildHubInboxEnvelope = buildHubInboxEnvelope;
+exports.csmpnHeader = csmpnHeader;
+exports.bytesToBase64 = bytesToBase64;
+exports.base64Length = base64Length;
+exports.FAMILY_CONTRACT_VERSION = '1.0.0';
+exports.FAMILY_ORIGIN = 'https://quantumq1981.github.io';
+exports.FAMILY_APPS = ['bandleaderhq', 'chord-sheet-maker-pro', 'chord-sheet-maker', 'tab-translator-pro'];
+/** Each app's path on the shared origin (as the shipped senders spell it). */
+exports.APP_PATHS = {
+    bandleaderhq: '/Setlist-Generator-v3.0.1-bandmgtpro/',
+    'chord-sheet-maker-pro': '/chord-sheet-maker-pro/',
+    'chord-sheet-maker': '/chord-sheet-maker/',
+    'tab-translator-pro': '/Tab-Translator-Pro/',
+};
+exports.APP_NAMES = {
+    bandleaderhq: 'BandLeaderHQ',
+    'chord-sheet-maker-pro': 'Chord Sheet Maker Pro',
+    'chord-sheet-maker': 'Chord Sheet Maker',
+    'tab-translator-pro': 'Tab Translator Pro',
+};
+exports.CHANNELS = {
+    chart: { key: 'csm:handoff:v1', app: 'chord-sheet-maker-pro', param: 'handoff' },
+    decode: { key: 'ttp:decode:v1', app: 'tab-translator-pro', param: 'decode' },
+    lyrics: { key: 'csm:lyrics:v1', app: 'chord-sheet-maker-pro', param: 'lyrics' },
+    edit: { key: 'csm:edit:v1', app: 'chord-sheet-maker', param: 'edit' },
+    /** Reserved for Phase 2 (apps → hub). Readers exist; no receiver ships yet. */
+    hubInbox: { key: 'blhq:inbox:v1', app: 'bandleaderhq', param: 'hub' },
+};
+/** Where to navigate after writing a channel's envelope. `origin` is the sender's own `location.origin`. */
+function channelUrl(channel, origin = exports.FAMILY_ORIGIN) {
+    const c = exports.CHANNELS[channel];
+    return `${stripTrailingSlash(origin)}${exports.APP_PATHS[c.app]}?import=${c.param}`;
+}
+/**
+ * The most JSON characters one envelope may take. WebKit gives the WHOLE origin ~5 M characters of
+ * localStorage, and BandLeaderHQ keeps its library in the same space, so a sender must stay well under it.
+ */
+exports.MAX_ENVELOPE_CHARS = 4500000;
+/** Parts read from `parts[]` (more are ignored, as the Pro receiver does). */
+exports.MAX_PARTS = 16;
+/** Artifacts read from a hub-inbox envelope. */
+exports.MAX_ARTIFACTS = 16;
+const MAX_ID = 128;
+const MAX_TITLE = 300;
+const MAX_RETURN_TO = 512;
+const ok = (value) => ({ ok: true, value });
+const fail = (reason) => ({ ok: false, reason });
+/** A path that stays on this origin: one leading "/", no "//", no backslash, no scheme, no control chars. */
+function isSafeReturnPath(p) {
+    if (typeof p !== 'string' || p.length === 0 || p.length > MAX_RETURN_TO)
+        return false;
+    if (p[0] !== '/' || p[1] === '/' || p.includes('\\'))
+        return false;
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u001f\u007f]/.test(p))
+        return false;
+    return true;
+}
+/** The hub reference, cleaned, or null when absent/invalid (a bad `hub` never sinks the envelope it rides on). */
+function readHubRef(x) {
+    if (!isRecord(x) || x.app !== 'bandleaderhq')
+        return null;
+    const bandId = cleanId(x.bandId);
+    const songId = cleanId(x.songId);
+    if (!bandId || !songId)
+        return null;
+    const ref = { app: 'bandleaderhq', bandId, songId };
+    if (isSafeReturnPath(x.returnTo))
+        ref.returnTo = x.returnTo;
+    return ref;
+}
+exports.HUB_ARTIFACT_KINDS = ['chart', 'score', 'tab', 'lyrics', 'audio'];
+exports.HUB_ARTIFACT_FORMATS = ['csmpn', 'chordpro', 'musicxml', 'gp', 'alphatex', 'pdf', 'text', 'midi', 'wav', 'mp3'];
+const TEXT_FORMATS = new Set(['csmpn', 'chordpro', 'musicxml', 'alphatex', 'text']);
+// ─── Readers (receivers) ─────────────────────────────────────────────────────
+/** Parse a stored string or take an already-parsed value. */
+function toRecord(raw, what) {
+    if (raw === null || raw === undefined || raw === '')
+        return fail(`Nothing was handed over (the ${what} may have been opened already).`);
+    let v = raw;
+    if (typeof raw === 'string') {
+        try {
+            v = JSON.parse(raw);
+        }
+        catch {
+            return fail(`The ${what} handed over could not be read.`);
+        }
+    }
+    if (!isRecord(v))
+        return fail(`The ${what} handed over could not be read.`);
+    if (v.v !== 1)
+        return fail(`The ${what} was sent by a newer or older app version this one can't read.`);
+    return ok(v);
+}
+function base(r) {
+    const out = { v: 1 };
+    const source = optString(r.source, MAX_ID);
+    if (source)
+        out.source = source;
+    if (typeof r.createdAt === 'string' && r.createdAt)
+        out.createdAt = r.createdAt;
+    const hub = readHubRef(r.hub);
+    if (hub)
+        out.hub = hub;
+    return out;
+}
+function readChartEnvelope(raw) {
+    const r = toRecord(raw, 'chart');
+    if (!r.ok)
+        return r;
+    const e = r.value;
+    const f = isRecord(e.formats) ? e.formats : {};
+    const formats = {};
+    for (const k of ['csmpn', 'chordpro', 'musicxml']) {
+        if (typeof f[k] === 'string' && f[k].trim())
+            formats[k] = f[k];
+    }
+    if (!formats.csmpn && !formats.chordpro && !formats.musicxml)
+        return fail('The handover had no chart in it.');
+    const env = { ...base(e), formats };
+    const title = optString(e.title, MAX_TITLE);
+    if (title)
+        env.title = title;
+    if (typeof e.transposeSemitones === 'number' && Number.isFinite(e.transposeSemitones))
+        env.transposeSemitones = e.transposeSemitones;
+    if (typeof e.enharmonic === 'string')
+        env.enharmonic = e.enharmonic;
+    if (Array.isArray(e.parts)) {
+        const parts = [];
+        for (const p of e.parts.slice(0, exports.MAX_PARTS)) {
+            if (!isRecord(p) || !isRecord(p.formats) || typeof p.formats.csmpn !== 'string' || !p.formats.csmpn.trim())
+                continue;
+            const part = { name: optString(p.name, MAX_TITLE) || `Part ${parts.length + 1}`, formats: { csmpn: p.formats.csmpn } };
+            const role = optString(p.role, MAX_ID);
+            if (role)
+                part.role = role;
+            parts.push(part);
+        }
+        if (parts.length)
+            env.parts = parts;
+    }
+    return ok(env);
+}
+function readDecodeEnvelope(raw) {
+    const r = toRecord(raw, 'file');
+    if (!r.ok)
+        return r;
+    const e = r.value;
+    const b64 = typeof e.b64 === 'string' ? stripB64(e.b64) : '';
+    if (!b64)
+        return fail('The handover had no file in it.');
+    if (!isBase64(b64))
+        return fail('The file handed over is damaged (not valid base64).');
+    const env = { ...base(e), b64 };
+    const filename = optString(e.filename, MAX_TITLE);
+    if (filename)
+        env.filename = filename;
+    if (e.intent === 'link' || e.intent === 'scan')
+        env.intent = e.intent;
+    return ok(env);
+}
+function readLyricsEnvelope(raw) {
+    const r = toRecord(raw, 'lyrics');
+    if (!r.ok)
+        return r;
+    const e = r.value;
+    if (typeof e.lyrics !== 'string' || !e.lyrics.trim())
+        return fail('The handover had no lyrics in it.');
+    const env = { ...base(e), lyrics: e.lyrics };
+    const title = optString(e.title, MAX_TITLE);
+    if (title)
+        env.title = title;
+    const artist = optString(e.artist, MAX_TITLE);
+    if (artist)
+        env.artist = artist;
+    return ok(env);
+}
+function readEditEnvelope(raw) {
+    const r = toRecord(raw, 'score');
+    if (!r.ok)
+        return r;
+    const e = r.value;
+    const b64 = typeof e.b64 === 'string' ? stripB64(e.b64) : '';
+    const tex = typeof e.alphatex === 'string' && e.alphatex.trim() ? e.alphatex : '';
+    if (!b64 && !tex)
+        return fail('The handover had no score in it.');
+    const env = { ...base(e), open: e.open === 'chart' ? 'chart' : 'write' };
+    if (b64) {
+        if (!isBase64(b64))
+            return fail('The file handed over is damaged (not valid base64).');
+        env.b64 = b64; // a file wins over text, as the shipped receiver does
+    }
+    else {
+        env.alphatex = tex;
+    }
+    const title = optString(e.title, MAX_TITLE);
+    if (title)
+        env.title = title;
+    const filename = optString(e.filename, MAX_TITLE);
+    if (filename)
+        env.filename = filename;
+    return ok(env);
+}
+function readHubInboxEnvelope(raw) {
+    const r = toRecord(raw, 'song');
+    if (!r.ok)
+        return r;
+    const e = r.value;
+    const s = isRecord(e.song) ? e.song : null;
+    const title = s ? optString(s.title, MAX_TITLE) : '';
+    if (!s || !title)
+        return fail('The handover did not name a song.');
+    const song = { title };
+    const artist = optString(s.artist, MAX_TITLE);
+    if (artist)
+        song.artist = artist;
+    const key = optString(s.key, 16);
+    if (key)
+        song.key = key;
+    if (typeof s.bpm === 'number' && Number.isFinite(s.bpm) && s.bpm > 0 && s.bpm < 1000)
+        song.bpm = s.bpm;
+    const timeSig = optString(s.timeSig, 16);
+    if (timeSig && /^\d{1,2}\/\d{1,2}$/.test(timeSig))
+        song.timeSig = timeSig;
+    const artifacts = [];
+    for (const a of Array.isArray(e.artifacts) ? e.artifacts.slice(0, exports.MAX_ARTIFACTS) : []) {
+        const art = readArtifact(a);
+        if (art)
+            artifacts.push(art);
+    }
+    if (!artifacts.length)
+        return fail('The handover had nothing to add to the song.');
+    return ok({ ...base(e), song, artifacts });
+}
+function readArtifact(a) {
+    if (!isRecord(a))
+        return null;
+    const kind = exports.HUB_ARTIFACT_KINDS.find((k) => k === a.kind);
+    const format = exports.HUB_ARTIFACT_FORMATS.find((f) => f === a.format);
+    const name = optString(a.name, MAX_TITLE);
+    if (!kind || !format || !name)
+        return null;
+    const art = { kind, format, name };
+    if (TEXT_FORMATS.has(format)) {
+        if (typeof a.text !== 'string' || !a.text.trim())
+            return null;
+        art.text = a.text;
+    }
+    else {
+        const b64 = typeof a.b64 === 'string' ? stripB64(a.b64) : '';
+        if (!b64 || !isBase64(b64))
+            return null;
+        art.b64 = b64;
+    }
+    const role = optString(a.role, MAX_ID);
+    if (role)
+        art.role = role;
+    return art;
+}
+const READERS = {
+    chart: readChartEnvelope,
+    decode: readDecodeEnvelope,
+    lyrics: readLyricsEnvelope,
+    edit: readEditEnvelope,
+    hubInbox: readHubInboxEnvelope,
+};
+/** Read any channel's envelope (stored string or parsed value). */
+function readEnvelope(channel, raw) {
+    return READERS[channel](raw);
+}
+function finish(channel, candidate, sender) {
+    var _a;
+    const source = optString(sender.source, MAX_ID);
+    if (!source)
+        return { ok: false, reason: 'The sending app has no name.' };
+    const draft = { v: 1, source, createdAt: ((_a = sender.now) !== null && _a !== void 0 ? _a : new Date()).toISOString(), ...candidate };
+    const hub = sender.hub ? readHubRef(sender.hub) : null;
+    if (sender.hub && !hub)
+        return { ok: false, reason: 'The song reference is not valid.' };
+    if (hub)
+        draft.hub = hub;
+    const read = READERS[channel](draft);
+    if (!read.ok)
+        return read;
+    const json = JSON.stringify(read.value);
+    if (json.length > exports.MAX_ENVELOPE_CHARS) {
+        return { ok: false, reason: `This is too large to hand over (about ${Math.round(exports.MAX_ENVELOPE_CHARS * 0.75 / 1e6)} MB at most). Open the file in ${exports.APP_NAMES[exports.CHANNELS[channel].app]} directly.` };
+    }
+    return { ok: true, value: read.value, json };
+}
+function buildChartEnvelope(input, sender) {
+    return finish('chart', { ...input }, sender);
+}
+function buildDecodeEnvelope(input, sender) {
+    if (!input.bytes || !input.bytes.length)
+        return { ok: false, reason: `${input.filename || 'That file'} is empty.` };
+    if (base64Length(input.bytes.length) > exports.MAX_ENVELOPE_CHARS)
+        return tooLarge('decode');
+    return finish('decode', { filename: input.filename, b64: bytesToBase64(input.bytes), intent: input.intent }, sender);
+}
+function buildLyricsEnvelope(input, sender) {
+    return finish('lyrics', { ...input }, sender);
+}
+function buildEditEnvelope(input, sender) {
+    const { title, open } = input;
+    if ('bytes' in input) {
+        if (!input.bytes || !input.bytes.length)
+            return { ok: false, reason: `${input.filename || 'That file'} is empty.` };
+        if (base64Length(input.bytes.length) > exports.MAX_ENVELOPE_CHARS)
+            return tooLarge('edit');
+        return finish('edit', { title, open, filename: input.filename, b64: bytesToBase64(input.bytes) }, sender);
+    }
+    return finish('edit', { title, open, alphatex: input.alphatex }, sender);
+}
+function buildHubInboxEnvelope(input, sender) {
+    if (input.artifacts.length > exports.MAX_ARTIFACTS)
+        return { ok: false, reason: `At most ${exports.MAX_ARTIFACTS} files can be sent at once.` };
+    return finish('hubInbox', { song: input.song, artifacts: input.artifacts }, sender);
+}
+function tooLarge(channel) {
+    return { ok: false, reason: `That file is too large to hand over (about ${Math.round(exports.MAX_ENVELOPE_CHARS * 0.75 / 1e6)} MB at most). Open it in ${exports.APP_NAMES[exports.CHANNELS[channel].app]} directly.` };
+}
+/**
+ * The header lines of a CSMPN chart (the lines Chord Sheet Maker Pro's song-detail chips read and write).
+ * Values are put on one line each: newlines and a leading "- " (a section marker) are removed, so a song's
+ * metadata can never inject bars or sections.
+ */
+function csmpnHeader(meta) {
+    var _a;
+    const line = (label, v) => {
+        const s = oneLine(v);
+        return s ? `${label}: ${s}` : null;
+    };
+    const bpm = typeof meta.bpm === 'number' ? (Number.isFinite(meta.bpm) && meta.bpm > 0 ? String(meta.bpm) : '') : oneLine(meta.bpm);
+    return [
+        (_a = line('Title', meta.title)) !== null && _a !== void 0 ? _a : 'Title: Untitled',
+        line('Composer', meta.artist),
+        line('Key', meta.key),
+        line('Time', meta.timeSig),
+        bpm && /^\d+(\.\d+)?$/.test(bpm) ? `Tempo: ${bpm}` : null,
+        line('Style', meta.style),
+    ].filter((l) => l !== null).join('\n') + '\n';
+}
+// ─── Bytes ───────────────────────────────────────────────────────────────────
+/** Base64 of bytes, in 32 KB chunks (call-stack safe on iOS). */
+function bytesToBase64(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 0x8000)));
+    }
+    return btoa(bin);
+}
+/** Characters of base64 that n bytes become. */
+function base64Length(n) {
+    return Math.ceil(Math.max(0, n) / 3) * 4;
+}
+// ─── Small helpers ───────────────────────────────────────────────────────────
+function isRecord(x) {
+    return typeof x === 'object' && x !== null && !Array.isArray(x);
+}
+function optString(x, max) {
+    if (typeof x !== 'string')
+        return '';
+    const s = x.trim();
+    return s.length > max ? s.slice(0, max) : s;
+}
+function cleanId(x) {
+    if (typeof x !== 'string' && typeof x !== 'number')
+        return '';
+    const s = String(x).trim();
+    // eslint-disable-next-line no-control-regex
+    return s.length > 0 && s.length <= MAX_ID && !/[\u0000-\u001f\u007f]/.test(s) ? s : '';
+}
+function stripB64(s) {
+    return s.replace(/\s+/g, '');
+}
+function isBase64(s) {
+    return s.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(s);
+}
+function oneLine(v) {
+    if (typeof v !== 'string' && typeof v !== 'number')
+        return '';
+    return String(v).replace(/[\r\n]+/g, ' ').replace(/^\s*-\s+/, '').trim();
+}
+function stripTrailingSlash(s) {
+    return s.endsWith('/') ? s.slice(0, -1) : s;
+}
+  return exports;
+});
