@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-21 (typed family contract `src/family/familyContract.ts`, vendored into BandLeaderHQ — the family hub; before that 2026-12-13: Read a page in TTP Scan — `ttp:decode:v1` intent "scan"; W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
+Last updated: 2026-12-23 (Practice audio in Chart: Signalsmith Stretch; before that 2026-12-21: typed family contract `src/family/familyContract.ts`, vendored into BandLeaderHQ — the family hub; before that 2026-12-13: Read a page in TTP Scan — `ttp:decode:v1` intent "scan"; W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
 
 ---
 
@@ -518,6 +518,26 @@ chords included, still with no server. Open accepts MP3 / WAV / M4A (whatever th
   OffscreenCanvas or the CPU fallback's speed, memory on a 5-minute recording). **Not yet:** a pickup before bar 1, tempo
   changes, more than one instrument (full mixes stay Tab Translator Pro's).
 
+## ▶ Practice audio — a recording beside the chart (2026-12-23)
+
+Headphones button in the Chart toolbar → `components/PracticeAudioPanel.tsx`, a non-modal section above the score (a
+sheet would cover it; the old side panel is gone). Speed 0.5–1.5x and pitch ±12 st independently, scrubber, A-B loop.
+- **Library:** Signalsmith Stretch 1.3.2 (MIT), the npm `.mjs` unmodified as `public/audio/signalsmith-stretch.js` (SHA-256
+  pinned in a test; WASM embedded, no `.wasm`, no SharedArrayBuffer), fetched at the first ▶ only.
+- `audio/practiceTransport.ts` (pure: clock, loop, limits) · `audio/stretchNode.ts` (loader + types) ·
+  `hooks/usePracticeAudio.ts` (lifecycle: one AudioContext per file, `resume()` inside the tap, suspended when paused,
+  claims the iOS playback session). Tests beside each; the hook's run on a fake context.
+- **Library facts (measured / read in its source):** its `inputTime` messages run ahead of what is heard → the position is
+  computed from `ctx.currentTime`; always `schedule` with an explicit `input` (it wraps loops early, so its own carry-over is
+  wrong near B); it needs `numberOfInputs: 1` (with 0 its processor throws while inactive); it goes on in silence past the
+  end → the hook stops it; `import()` needs an absolute URL (relative resolves against `dist/assets/`, and Vite's dev server
+  refuses to import a relative public file).
+- Folding the panel keeps playing; leaving Chart pauses. The recording is not kept across reloads or in the Library.
+- Checked in Chromium (dev server, and the build under `/chord-sheet-maker/`) by measuring the output of a stepped-tone file:
+  pitch held at 0.5x, doubled at +12, loop wrap, displayed time = heard time; no overflow at 390 / 820 / 1366; hidden in print.
+  **Device check pending:** iPhone/iPad Safari (audio, silent switch, and whether `accept=".mp3,.wav,.ogg,.m4a"` greys out
+  files — it did in TTP; if so drop `accept`).
+
 ## ▶ Family chord grammar — third copy (2026-12-02)
 
 **Read `docs/CHORD-GRAMMAR.md` (byte-identical in TTP, CSMP and this repo) before touching how a chord NAME is read
@@ -565,7 +585,7 @@ src/
 ├── shell/                       Family shell: places, Share/Chart settings sheets, icons (pure models tested)
 ├── library/                     W4 Library: saved songs + setlists (model.ts pure, store.ts IndexedDB, LibraryPlace.tsx)
 ├── write/                       Write place (W2–W5): EditScore model, ops, fingering, MIDI in, Type chords (progression/voicing/patterns), transpose
-├── audio/                       W6 audio in: live mic (FFT, YIN, tracker; micInput.ts) and recordings (Basic Pitch worker, tempo, chords, notesFromAudio)
+├── audio/                       W6 audio in: live mic (FFT, YIN, tracker; micInput.ts) and recordings (Basic Pitch worker, tempo, chords, notesFromAudio); practice player (practiceTransport, stretchNode)
 ├── agent/                       W5 Ask: Claude tool use over the Write ops (commands, tools, summary, agent loop pure; client.ts = SDK)
 ├── styles.css                   UI + print media styles
 ├── models/
@@ -590,6 +610,7 @@ src/
 ├── services/
 │   └── omrApi.ts                OMR backend API client
 ├── components/
+│   ├── PracticeAudioPanel.tsx   Practice audio (hook: hooks/usePracticeAudio.ts)
 │   ├── OmrImportPanel.tsx
 │   ├── OmrStatusCard.tsx
 │   ├── OmrSummaryPanel.tsx

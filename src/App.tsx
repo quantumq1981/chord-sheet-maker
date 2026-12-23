@@ -60,6 +60,7 @@ import { useOsmd } from './hooks/useOsmd';
 import { useTranspose } from './hooks/useTranspose';
 import { canvasesToPdfBlob } from './services/exportService';
 import OmrImportPanel from './components/OmrImportPanel';
+import PracticeAudioPanel from './components/PracticeAudioPanel';
 import {
   createOmrJob,
   getOmrArtifactPath,
@@ -715,6 +716,7 @@ export default function App() {
   const [audioPick, setAudioPick] = useState<AudioPick | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [practiceOpen, setPracticeOpen] = useState(false);
   const alphaTabApiRef = useRef<alphaTabNS.AlphaTabApi | null>(null);
   const pendingPlayRef = useRef(false);
   const [playerState, setPlayerState] = useState<'stopped' | 'loading' | 'playing' | 'paused'>('stopped');
@@ -2678,6 +2680,10 @@ else{window.addEventListener('load',go,{once:true});}
                   Edit
                 </button>
               )}
+              <button type="button" className="icon-btn icon-btn--outline" aria-label="Practice audio" title="Practice audio"
+                aria-pressed={practiceOpen} onClick={() => setPracticeOpen((o) => !o)}>
+                <Icon name="listen" />
+              </button>
               <button type="button" className="icon-btn icon-btn--outline" aria-label="Chart settings" onClick={() => setSettingsOpen(true)}>
                 <Icon name="settings" />
               </button>
@@ -2690,6 +2696,9 @@ else{window.addEventListener('load',go,{once:true});}
               </button>
             </div>
           </header>
+
+          {/* Mounted while hidden: folding it away to see the score doesn't stop the recording. */}
+          <PracticeAudioPanel open={practiceOpen} onScreen={place === 'chart'} />
 
           {/* ── Error banners ── */}
           {loadedXmlText && diagnostics && !diagnostics.isValidXml && (
