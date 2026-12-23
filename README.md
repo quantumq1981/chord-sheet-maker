@@ -31,6 +31,8 @@ npm run build
 
 With a chart open, the headphones button in the chart toolbar shows **Practice audio**: load an `.mp3`, `.wav`, `.ogg` or `.m4a` and play it beside the chart at 0.5x–1.5x speed without changing its pitch, up to 12 semitones up or down without changing its speed, with an A-B loop. The file stays on the device.
 
+**Find free music** searches the [Internet Archive](https://archive.org/details/etree) for live shows by artists who allow taping and for Creative Commons or public-domain music, and loads a track straight into the player. It also takes a direct `https://` link to an audio file on a site that lets web pages read it, such as a file in a public GitHub repository. Check that you may use a file before you share anything made with it.
+
 ## Export features
 
 After loading a file, use the **Export** section in the side panel to:

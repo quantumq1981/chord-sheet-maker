@@ -110,6 +110,24 @@ describe('usePracticeAudio', () => {
     expect(ctx().state).toBe('closed');
   });
 
+  it('loads a link, says so when it cannot be downloaded, and stops a download it no longer needs', async () => {
+    const { audio, run, unmount } = setup();
+    const fetcher = vi.fn(async (_url: string, _init: { signal: AbortSignal }) => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }));
+    vi.stubGlobal('fetch', fetcher);
+    await run(() => audio().loadUrl('https://x.org/a.mp3', 'A song'));
+    expect(audio()).toMatchObject({ fileName: 'A song', isLoaded: true });
+    fetcher.mockResolvedValueOnce({ ok: false, arrayBuffer: async () => new ArrayBuffer(0) });
+    await run(() => audio().loadUrl('https://x.org/gone.mp3', 'Gone'));
+    expect(audio()).toMatchObject({ isLoaded: false });
+    expect(audio().error).toMatch(/Gone.*downloaded/);
+    fetcher.mockReturnValueOnce(new Promise(() => undefined));
+    await act(async () => { void audio().loadUrl('https://x.org/slow.mp3', 'Slow'); });
+    const { signal } = fetcher.mock.lastCall![1];
+    expect(signal.aborted).toBe(false);
+    unmount();
+    expect(signal.aborted).toBe(true);
+  });
+
   it('keeps the newer file when an older one finishes decoding late', async () => {
     let finishFirst: (b: unknown) => void = () => undefined;
     FakeContext.decode = () => new Promise((r) => { finishFirst = r; });

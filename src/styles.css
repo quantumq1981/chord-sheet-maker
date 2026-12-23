@@ -1968,6 +1968,8 @@ select:disabled {
   cursor: pointer;
   border-radius: var(--radius-full);
 }
+/* The general button:hover is a pale fill: on the ink pill it hid the icon, and on touch it stays after a tap. */
+.transport__btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.16); color: inherit; }
 .transport__btn:disabled { opacity: 0.4; cursor: default; }
 .transport__time { font: 13px var(--chord-font); padding-left: 4px; white-space: nowrap; }
 
@@ -2391,6 +2393,26 @@ details.share-group > summary,
 .practice-audio__row .btn-quiet[aria-pressed='true'] { background: var(--tint); color: var(--brand-dark); border-color: var(--brand); }
 .practice-audio__row .btn-quiet:disabled { opacity: 0.4; cursor: default; }
 .practice-audio__value { min-width: 3.5rem; text-align: center; font: 14px var(--chord-font); }
+.practice-audio__find { border: 1px solid var(--line); background: var(--surface); }
+.free-music { display: flex; flex-direction: column; gap: var(--space-2); }
+.free-music__form { display: flex; gap: var(--space-2); }
+/* 16px: iOS zooms the page into anything smaller. */
+.free-music__form input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); font: 16px var(--ui-font); }
+.free-music__form .btn-quiet { border: 1px solid var(--line); background: var(--surface); }
+.free-music__message { margin: 0; font-size: 14px; }
+.free-music ul { list-style: none; margin: 0; padding: 0; }
+.free-music__list { max-height: min(45vh, 420px); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.free-music__list > li + li { border-top: 1px solid var(--line); }
+.free-music .free-music__tracks { padding-left: var(--space-4); background: var(--chrome); }
+.free-music__row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-3); width: 100%; min-height: 44px; padding: var(--space-2) var(--space-3); border: 0; background: transparent; color: var(--text); font: 15px var(--ui-font); text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+/* The time stays on the title's line; the title wraps. */
+.free-music__tracks .free-music__row { flex-wrap: nowrap; }
+.free-music__tracks small { flex: none; }
+.practice-audio .setting-hint a { color: var(--brand-dark); }
+.free-music__row:hover:not(:disabled) { background: var(--surface-hover); }
+.free-music__row small { font-size: 13px; color: var(--text-muted); }
+.free-music__row--match { font-weight: 600; color: var(--brand-dark); }
+.free-music__row:disabled { opacity: 0.5; cursor: default; }
 @media (pointer: coarse) {
   .practice-audio .upload-btn { min-height: 44px; }
   .practice-audio__row input[type='range'] { min-height: 44px; }
