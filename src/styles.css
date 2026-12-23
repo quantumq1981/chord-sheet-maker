@@ -1311,6 +1311,7 @@ select:disabled {
 
   .top-bar,
   .side-panel,
+  .practice-audio,
   .places-nav,
   .sheet,
   .status-line,
@@ -2370,3 +2371,27 @@ details.share-group > summary,
 .open-place__scan:focus-within { outline: 2px solid var(--brand); outline-offset: 2px; }
 .open-place__scan-hint { margin: 0; font-size: 14px; color: var(--text-muted); }
 .open-place__scan-offer { align-self: flex-start; }
+
+/* ─── Practice audio (above the score in Chart) ───────────────────────────── */
+.practice-audio { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: var(--chrome); border-bottom: 1px solid var(--line); }
+.practice-audio[hidden] { display: none; }
+.practice-audio__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.practice-audio__title { margin: 0; font-size: 16px; }
+.practice-audio__file { flex: 1 1 8rem; min-width: 0; font-size: 14px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.practice-audio__error { margin: 0; font-size: 14px; color: var(--error-text); }
+.practice-audio__play { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
+/* Its own row on a phone: too short to aim with beside the buttons. */
+.practice-audio__play input[type='range'] { flex: 1 1 14rem; min-width: 0; min-height: 44px; accent-color: var(--brand); }
+.practice-audio__controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--space-2) var(--space-6); }
+.practice-audio fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.practice-audio legend { padding: 0; font-size: 14px; font-weight: 600; }
+.practice-audio__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 44px; }
+.practice-audio__row input[type='range'] { flex: 1 1 100%; min-width: 0; min-height: 32px; accent-color: var(--brand); }
+.practice-audio__row .btn-quiet { border: 1px solid var(--line); background: var(--surface); }
+.practice-audio__row .btn-quiet[aria-pressed='true'] { background: var(--tint); color: var(--brand-dark); border-color: var(--brand); }
+.practice-audio__row .btn-quiet:disabled { opacity: 0.4; cursor: default; }
+.practice-audio__value { min-width: 3.5rem; text-align: center; font: 14px var(--chord-font); }
+@media (pointer: coarse) {
+  .practice-audio .upload-btn { min-height: 44px; }
+  .practice-audio__row input[type='range'] { min-height: 44px; }
+}

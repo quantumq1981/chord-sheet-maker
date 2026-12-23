@@ -27,6 +27,10 @@ npm run dev
 npm run build
 ```
 
+## Practice audio
+
+With a chart open, the headphones button in the chart toolbar shows **Practice audio**: load an `.mp3`, `.wav`, `.ogg` or `.m4a` and play it beside the chart at 0.5x–1.5x speed without changing its pitch, up to 12 semitones up or down without changing its speed, with an A-B loop. The file stays on the device.
+
 ## Export features
 
 After loading a file, use the **Export** section in the side panel to:
@@ -47,6 +51,7 @@ For iOS Safari, exports use a best-effort fallback by opening the generated blob
 
 - **AlphaTab** (`@coderline/alphatab`) is licensed under **MPL-2.0**.
 - This repository does not modify AlphaTab source files. If any local modifications are made in the future, they must remain available under MPL-2.0 terms.
+- **Signalsmith Stretch** (`signalsmith-stretch` 1.3.2, © Geraint Luff / Signalsmith Audio Ltd.) is licensed under the **MIT License**. The published file is served unmodified from `public/audio/`, with its licence in `public/audio/LICENSE.signalsmith-stretch.txt`.
 
 
 ## ChordPro Export
