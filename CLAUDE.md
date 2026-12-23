@@ -535,8 +535,8 @@ sheet would cover it; the old side panel is gone). Speed 0.5–1.5x and pitch ±
 - Folding the panel keeps playing; leaving Chart pauses. The recording is not kept across reloads or in the Library.
 - Checked in Chromium (dev server, and the build under `/chord-sheet-maker/`) by measuring the output of a stepped-tone file:
   pitch held at 0.5x, doubled at +12, loop wrap, displayed time = heard time; no overflow at 390 / 820 / 1366; hidden in print.
-  **Device check pending:** iPhone/iPad Safari (audio, silent switch, and whether `accept=".mp3,.wav,.ogg,.m4a"` greys out
-  files — it did in TTP; if so drop `accept`).
+  **iPhone checked by the owner 2026-12-23** on the live site: works, no issues (so the file input keeps its `accept`
+  list). iPad not reported yet.
 
 ## ▶ Family chord grammar — third copy (2026-12-02)
 
