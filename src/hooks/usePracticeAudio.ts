@@ -31,6 +31,8 @@ export interface PracticeAudioState {
 
 export interface PracticeAudio extends PracticeAudioState {
   loadFile: (file: File) => Promise<void>;
+  /** An audio file on the web; its site has to allow web pages to read it. */
+  loadUrl: (url: string, name: string) => Promise<void>;
   play: () => Promise<void>;
   pause: () => void;
   stop: () => void;
@@ -62,6 +64,8 @@ interface Session {
   node: StretchNode | null;
   /** Set while playing. */
   anchor: ClockAnchor | null;
+  /** Stops a download still in progress. */
+  download: AbortController;
   suspendTimer?: ReturnType<typeof setTimeout>;
 }
 
@@ -142,6 +146,7 @@ export function usePracticeAudio(): PracticeAudio {
     sessionRef.current = null;
     if (!s) return;
     clearTimeout(s.suspendTimer);
+    s.download.abort();
     s.anchor = null;
     s.ctx.onstatechange = null;
     s.node?.disconnect();
@@ -152,18 +157,20 @@ export function usePracticeAudio(): PracticeAudio {
 
   const pause = useCallback(() => halt(position()), [halt, position]);
 
-  const loadFile = useCallback(async (file: File) => {
+  const load = useCallback(async (name: string, read: (signal: AbortSignal) => Promise<ArrayBuffer>, unreadable: string) => {
     dispose();
     const id = loadId.current;
-    patch({ ...INITIAL, fileName: file.name, isLoading: true });
+    patch({ ...INITIAL, fileName: name, isLoading: true });
+    let error = unreadable;
     try {
       const ctx = createContext();
-      const session: Session = { ctx, buffer: null, nodePromise: null, node: null, anchor: null };
+      const session: Session = { ctx, buffer: null, nodePromise: null, node: null, anchor: null, download: new AbortController() };
       sessionRef.current = session;
       // A phone call or another app can stop the context: show it as paused.
       ctx.onstatechange = () => { if (session.anchor && ctx.state !== 'running') pause(); };
-      const bytes = await file.arrayBuffer();
+      const bytes = await read(session.download.signal);
       if (id !== loadId.current) return;
+      error = `This browser can't play “${name}”. MP3, WAV and M4A work everywhere; OGG needs a recent browser.`;
       const buffer = await ctx.decodeAudioData(bytes);
       if (id !== loadId.current) return;
       session.buffer = buffer;
@@ -171,12 +178,19 @@ export function usePracticeAudio(): PracticeAudio {
     } catch {
       if (id !== loadId.current) return;
       dispose();
-      patch({
-        isLoading: false,
-        error: `This browser can't play “${file.name}”. MP3, WAV and M4A work everywhere; OGG needs a recent browser.`,
-      });
+      patch({ isLoading: false, error });
     }
   }, [dispose, patch, pause]);
+
+  const loadFile = useCallback(
+    (file: File) => load(file.name, () => file.arrayBuffer(), `“${file.name}” couldn't be read.`),
+    [load],
+  );
+  const loadUrl = useCallback((url: string, name: string) => load(name, async (signal) => {
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.arrayBuffer();
+  }, `“${name}” couldn't be downloaded. The site may not let other pages load its files: save it to this device, then choose it as a recording.`), [load]);
 
   const play = useCallback(async () => {
     const s = sessionRef.current;
@@ -261,7 +275,7 @@ export function usePracticeAudio(): PracticeAudio {
   }, [isPlaying, halt, patch, position]);
 
   return {
-    ...state, loadFile, play, pause, stop, seek, setPlaybackRate, setPitchSemitones, setLoopA, setLoopB,
+    ...state, loadFile, loadUrl, play, pause, stop, seek, setPlaybackRate, setPitchSemitones, setLoopA, setLoopB,
     toggleLoop, clearLoop,
   };
 }

@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-23 (Practice audio in Chart: Signalsmith Stretch; before that 2026-12-21: typed family contract `src/family/familyContract.ts`, vendored into BandLeaderHQ — the family hub; before that 2026-12-13: Read a page in TTP Scan — `ttp:decode:v1` intent "scan"; W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
+Last updated: 2026-12-23 (Find free music in Practice audio: Internet Archive + direct links; Practice audio in Chart: Signalsmith Stretch; before that 2026-12-21: typed family contract `src/family/familyContract.ts`, vendored into BandLeaderHQ — the family hub; before that 2026-12-13: Read a page in TTP Scan — `ttp:decode:v1` intent "scan"; W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
 
 ---
 
@@ -537,6 +537,18 @@ sheet would cover it; the old side panel is gone). Speed 0.5–1.5x and pitch ±
   pitch held at 0.5x, doubled at +12, loop wrap, displayed time = heard time; no overflow at 390 / 820 / 1366; hidden in print.
   **iPhone checked by the owner 2026-12-23** on the live site: works, no issues (so the file input keeps its `accept`
   list). iPad not reported yet.
+- **Find free music (2026-12-23):** `audio/freeMusic.ts` (pure: what was typed → a search, an Archive item or a file; answers →
+  shows and tracks) + `components/FreeMusicSearch.tsx`; the hook's `loadUrl` downloads into the same player.
+  - **Internet Archive** needs no key, and its search, metadata and MP3s (through the redirect) all send CORS `*` (measured). Anyone
+    can upload there (an unfiltered search returned a commercial single), so only `mediatype:etree` (artists who allow taping) and
+    Creative Commons / public-domain items are searched. The text search reads set lists, so a song title finds shows; its tracks go
+    first. `private` files (stream-only) are left out; tracks over 15 min are disabled (decoded size on a phone).
+  - **Direct `https://` links** work where the site sends CORS; GitHub file pages are rewritten to `raw.githubusercontent.com`.
+  - **Decided against:** a YouTube → MP3 converter (YouTube's terms, copyright, and it needs a server) — do not add one. Offered, not
+    built: YouTube's embedded player (speed and loop, no pitch). Openverse: 10 keyless searches a day. Wikimedia Commons: answered
+    429 to every try from the dev container, so unverified, not ruled out. A public GitHub repo is not a licence to use its audio.
+  - Checked in Chromium at 390 px against the live Archive (search → show → track → plays at 0.75x, +1) and a GitHub link.
+    **Device check pending:** iPhone/iPad (download + decode of a ~10-minute track).
 
 ## ▶ Family chord grammar — third copy (2026-12-02)
 

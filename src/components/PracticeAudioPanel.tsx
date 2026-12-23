@@ -1,7 +1,8 @@
-import { useEffect, type ChangeEvent } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import { formatTime, MAX_RATE, MAX_SEMITONES, MIN_RATE, RATE_STEP } from '../audio/practiceTransport';
 import { usePracticeAudio } from '../hooks/usePracticeAudio';
 import Icon from '../shell/Icon';
+import FreeMusicSearch, { type PickedMusic } from './FreeMusicSearch';
 
 const ACCEPT = '.mp3,.wav,.ogg,.m4a';
 const QUICK_RATES = [0.5, 0.75, 0.85, 1];
@@ -15,6 +16,8 @@ type Props = {
 
 export default function PracticeAudioPanel({ open, onScreen }: Props) {
   const audio = usePracticeAudio();
+  const [finding, setFinding] = useState(false);
+  const [credit, setCredit] = useState<PickedMusic['credit']>();
   const { fileName, isLoading, isLoaded, isPlaying, currentTime, duration, playbackRate, pitchSemitones,
     loopEnabled, loopStart, loopEnd, error, pause } = audio;
 
@@ -23,7 +26,14 @@ export default function PracticeAudioPanel({ open, onScreen }: Props) {
   const onFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = ''; // the same file can be chosen again
-    if (file) void audio.loadFile(file);
+    if (!file) return;
+    setCredit(undefined);
+    void audio.loadFile(file);
+  };
+  const onPick = (music: PickedMusic) => {
+    setCredit(music.credit);
+    setFinding(false); // folded, not cleared: the results are there to pick another
+    void audio.loadUrl(music.url, music.name);
   };
   const time = `${formatTime(currentTime)} / ${formatTime(duration)}`;
   const hasLoop = loopStart !== null && loopEnd !== null;
@@ -36,10 +46,16 @@ export default function PracticeAudioPanel({ open, onScreen }: Props) {
           {fileName ? 'Change recording' : 'Choose a recording'}
           <input type="file" accept={ACCEPT} onChange={onFile} />
         </label>
+        <button type="button" className="btn-quiet practice-audio__find" aria-expanded={finding} aria-controls="practice-audio-find"
+          onClick={() => setFinding((f) => !f)}>
+          Find free music
+        </button>
         <span className="practice-audio__file" title={fileName} role="status">
-          {isLoading ? `Reading ${fileName}…` : fileName || 'MP3, WAV, OGG or M4A. It stays on this device.'}
+          {isLoading ? `Loading ${fileName}…` : fileName || 'MP3, WAV, OGG or M4A. It stays on this device.'}
         </span>
       </div>
+      {credit && <p className="setting-hint"><a href={credit.href} target="_blank" rel="noopener noreferrer">{credit.text}</a></p>}
+      <div id="practice-audio-find" hidden={!finding}><FreeMusicSearch onPick={onPick} /></div>
       {error && <p role="alert" className="practice-audio__error">{error}</p>}
 
       {isLoaded && (
