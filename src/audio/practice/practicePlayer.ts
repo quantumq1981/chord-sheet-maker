@@ -7,7 +7,7 @@
 // a slow phone can't make the sound break up.
 
 import type { QueueCommand, QueueEvent } from './playQueue';
-import { Timeline, type Place, type StreamSpec, type Trainer } from './timeline';
+import { passRate, Timeline, type Place, type StreamSpec, type Trainer } from './timeline';
 import type { RenderReply, RenderRequest } from './workerProtocol';
 
 export interface PlayerSettings {
@@ -109,6 +109,12 @@ export class PracticePlayer {
     return place;
   }
 
+  /** Like pause, and the repeats count from 0 again. */
+  stop(): void {
+    this.pause();
+    this.pass = 0;
+  }
+
   seek(seconds: number): void {
     if (this.isPlaying) this.launch(this.samples(seconds), this.place().pass, null);
   }
@@ -167,10 +173,12 @@ export class PracticePlayer {
     const place = live.stream.timeline.placeAt(frame);
     if (place.ended) return; // too late to matter: the last moment plays out
     const pass = newest === live.stream ? place.pass : newest.spec.pass;
-    this.launch(place.source, restartCount ? 0 : pass, { id: live.stream.spec.id, frame });
+    // How fast the new stream gets through its samples, for what the old one plays if the worker is late.
+    const pace = place.rate / passRate(this.settings.rate, this.settings.trainer, restartCount ? 0 : pass);
+    this.launch(place.source, restartCount ? 0 : pass, { id: live.stream.spec.id, frame, pace });
   }
 
-  private launch(start: number, pass: number, after: { id: number; frame: number } | null): void {
+  private launch(start: number, pass: number, after: { id: number; frame: number; pace: number } | null): void {
     const { settings } = this;
     const loop = settings.loop && { start: this.samples(settings.loop.start), end: Math.min(this.samples(settings.loop.end), this.sourceLength) };
     const spec: StreamSpec = {

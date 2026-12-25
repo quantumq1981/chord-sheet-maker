@@ -4,17 +4,12 @@
 // At normal speed and pitch the recording's own samples go through untouched: only the level is set, once for the
 // whole file. Any other speed or pitch goes through the stretch engine (stretchVoice.ts). Both end in the limiter.
 
+import { CEILING, SOURCE_PEAK } from './levels';
 import { PeakLimiter } from './limiter';
 import { SourceReader } from './sourceReader';
 import type { StretchEngine } from './stretchEngine';
 import { StretchVoice } from './stretchVoice';
 import { Timeline, type Segment, type StreamSpec } from './timeline';
-
-const dB = (v: number) => 10 ** (v / 20);
-/** Every recording is played with its highest peak at or under this, so that stretched peaks have somewhere to go. */
-export const SOURCE_PEAK = dB(-3);
-/** Nothing is ever louder than this. */
-export const CEILING = dB(-1);
 
 const BLOCK = 256;
 /** Between the recording itself and the stretch engine, when a speed trainer crosses normal speed. */

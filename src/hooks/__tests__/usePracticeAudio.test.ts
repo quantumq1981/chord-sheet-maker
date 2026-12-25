@@ -26,6 +26,7 @@ const makePlayer = () => {
     isPlaying: false, at: { seconds: 0, pass: 0, rate: 1 },
     play: vi.fn((seconds: number) => { p.isPlaying = true; p.at.seconds = seconds; }),
     pause: vi.fn(() => { p.isPlaying = false; return p.at; }),
+    stop: vi.fn(() => { p.isPlaying = false; }),
     seek: vi.fn((seconds: number) => { p.at.seconds = seconds; }),
     update: vi.fn(), dispose: vi.fn(), place: () => p.at,
   };
@@ -126,8 +127,11 @@ describe('usePracticeAudio', () => {
     expect(audio()).toMatchObject({ loop: { enabled: true, start: 20, end: 30 }, currentTime: 20 });
     expect(player.seek).toHaveBeenLastCalledWith(20);
     await hear({ seconds: 25 });
+    await run(() => audio().pause());
+    expect(player.stop).not.toHaveBeenCalled(); // a pause keeps the trainer's count
     await run(() => audio().stop());
-    expect(audio()).toMatchObject({ isPlaying: false, currentTime: 20 });
+    expect(audio()).toMatchObject({ isPlaying: false, currentTime: 20, pass: 0 });
+    expect(player.stop).toHaveBeenCalled();
   });
 
   it('skips from what is heard, inside the recording', async () => {

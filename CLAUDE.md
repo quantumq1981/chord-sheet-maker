@@ -541,15 +541,16 @@ Chromium; do not re-derive:
   point) · `sourceReader.ts` loop joined by a 10 ms crossfade · `stretchVoice.ts` pitch = stretch × `resampler.ts` (exact to 0.1 cent) ·
   `limiter.ts` look-ahead, transparent below −1 dBFS · `streamRenderer.ts` normal speed and pitch = **the file's own samples** ×
   one gain (peak at most −3 dBFS; loud records play ~3–4 dB lower, the same at every speed).
-- `practiceWorker.ts` renders up to 3 s ahead → the page passes it on → `playerWorklet.ts` only copies (`playQueue.ts`, crossfades between
-  streams). `practicePlayer.ts` is the controller: **every change of speed / pitch / loop starts a new stream 80 ms ahead**.
+- `practiceWorker.ts` renders up to 3 s ahead → the page passes it on → `playerWorklet.ts` only copies (`playQueue.ts`: takes over on the
+  exact sample, catches up when late, crossfade bent so that two peaks never pass −1 dBFS). `practicePlayer.ts` is the controller: **every change of speed / pitch / loop starts a new stream 80 ms ahead**.
 - `createPracticePlayer.ts` browser glue: worker at load, `addModule` only after `resume()` in the tap (the order that worked on the
   owner's iPhone). Context `latencyHint: 'playback'`; the position subtracts `outputLatency`, so Set A lands on what a
   Bluetooth speaker is playing.
 - WASM: `src/audio/vendor/` — `node scripts/build-stretch-core.mjs` cuts the module out of the published file (SHA-256 pinned).
   `_reset()` keeps old state: reset = `_presetDefault`.
 - **Measured after:** Chromium's output vs the file at 100 %: **123 dB**; no clips on the 6 masters at any setting; limiter active ≤ 8 % of
-  the time, ≤ 2.1 dB; 26–50× real time; no gap with the page frozen for 2 s. Tests `practice/__tests__` (43; mutations caught), hook tests.
+  the time, ≤ 2.1 dB; 26–50× real time; no gap with the page frozen for 2 s. Tests `practice/__tests__` (51; mutations caught). **Test changes off the 128-sample grid:**
+  at 48 kHz the 80 ms lead is whole callbacks, which hid a misaligned changeover (Codex P2s on #280), hook tests.
 - Checked at 390 / 820 / 1366 (build and dev server). **Device check pending:** iPhone / iPad on a Bluetooth speaker (the old engine
   was checked 2026-12-23; this one is new).
 - Tab Translator Pro's 🎯 Practice loop still slows with WSOLA and has no limiter: move it onto this engine when next touched.

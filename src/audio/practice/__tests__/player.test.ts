@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PlayQueue, type QueueCommand, type QueueEvent } from '../playQueue';
 import { PracticePlayer, type PlayerNode, type PlayerSettings, type PlayerWorker } from '../practicePlayer';
 import { PracticeRenderer } from '../practiceRenderer';
+import { CEILING } from '../levels';
 import type { RenderReply, RenderRequest } from '../workerProtocol';
 import { biggestStep, frequency, noise, peakOf, rms, seconds, SR, tone } from './signals';
 
@@ -39,7 +40,7 @@ async function rig(source: Float32Array, latency = 0) {
     return out;
   };
   const start = async (from = 0) => { player.play(from); await settle(); };
-  return { player, events, listen, start, settle, slow, worker, release: async () => { slow.on = false; for (const m of worker.held.splice(0)) await renderer.handle(m); } };
+  return { player, events, clock, listen, start, settle, slow, worker, release: async () => { slow.on = false; for (const m of worker.held.splice(0)) await renderer.handle(m); } };
 }
 
 describe('from the file to the speaker', () => {
@@ -90,6 +91,64 @@ describe('from the file to the speaker', () => {
     const heard = await listen(1);
     const from = seconds(1) + Math.round((0.5 * SR) / 128) * 128;
     expect(peakOf(heard.map((v, i) => v - music[from + i]))).toBeLessThan(1e-6);
+  });
+
+  // At 44.1 kHz the 80 ms lead is 27.6 callbacks: the change is due in the middle of one.
+  it('changes over on the exact sample, inside a callback too', async () => {
+    const music = tone(12, 220);
+    const { start, listen, player, clock } = await rig(music);
+    await start(1);
+    await listen(0.5);
+    clock.currentTime += 50 / SR;
+    player.update({ ...NORMAL, loop: { start: 0.5, end: 9 } });
+    clock.currentTime -= 50 / SR;
+    const heard = await listen(1);
+    const from = seconds(1) + Math.round((0.5 * SR) / 128) * 128;
+    expect(peakOf(heard.map((v, i) => v - music[from + i]))).toBeLessThan(1e-6);
+    expect(player.place().seconds).toBeCloseTo(2.5, 2);
+  });
+
+  it('stays in time when the worker was too slow for the change', async () => {
+    const music = tone(12, 220);
+    const { start, listen, player, slow, release } = await rig(music);
+    await start(1);
+    await listen(0.5);
+    slow.on = true;
+    player.update({ ...NORMAL, loop: { start: 0.5, end: 9 } });
+    const waiting = await listen(0.15);
+    await release();
+    const heard = Float32Array.from([...waiting, ...await listen(1)]);
+    const from = seconds(1) + Math.round((0.5 * SR) / 128) * 128;
+    expect(peakOf(heard.map((v, i) => v - music[from + i]))).toBeLessThan(1e-6);
+  });
+
+  it('catches up at the right speed when a slower speed arrives late', async () => {
+    const { start, listen, player, slow, release } = await rig(noise(12));
+    await start(1);
+    await listen(0.5);
+    slow.on = true;
+    player.update({ ...NORMAL, rate: 0.5 });
+    await listen(0.18); // 0.1 s late
+    await release();
+    await listen(1);
+    // Normal speed for as long as the old stream had to go on, half speed from there: no jump back to where it was due.
+    expect(player.place().seconds).toBeCloseTo(1 + 0.68 + 1 * 0.5, 2);
+  });
+
+  it('forgets the repeats when it is stopped, and keeps them over a pause', async () => {
+    const { start, listen, player } = await rig(noise(5));
+    player.update({ ...NORMAL, rate: 0.5, loop: { start: 1, end: 1.2 }, trainer: { to: 1, step: 0.1, every: 1 } });
+    await start(1);
+    await listen(0.9);
+    expect(player.pause().pass).toBe(2);
+    await start(1);
+    await listen(0.1);
+    expect(player.place()).toMatchObject({ pass: 2 });
+    player.stop();
+    await start(1);
+    await listen(0.1);
+    expect(player.place().pass).toBe(0);
+    expect(player.place().rate).toBeCloseTo(0.5, 3);
   });
 
   it('leaves the sound alone when nothing about it changed', async () => {
@@ -204,5 +263,55 @@ describe('from the file to the speaker', () => {
     player.dispose();
     expect(worker.terminate).toHaveBeenCalled();
     expect(worker.onmessage).toBeNull();
+  });
+});
+
+describe('the audio thread alone', () => {
+  const play = (queue: PlayQueue, callbacks: number) => {
+    const out = new Float32Array(callbacks * 128);
+    for (let i = 0; i < callbacks; i++) queue.process([out.subarray(i * 128, (i + 1) * 128), new Float32Array(128)], (i * 128) / SR);
+    return out;
+  };
+  const change = (first: Float32Array, second: Float32Array) => {
+    const queue = new PlayQueue(SR, () => undefined);
+    queue.command({ type: 'stream', id: 1, after: null, alike: false });
+    queue.command({ type: 'samples', id: 1, channels: [first], last: false });
+    const before = play(queue, 1); // or the second would replace the first unheard
+    queue.command({ type: 'stream', id: 2, after: { id: 1, frame: 1000, pace: 1 }, alike: false });
+    queue.command({ type: 'samples', id: 2, channels: [second], last: false });
+    return Float32Array.from([...before, ...play(queue, 30)]);
+  };
+
+  it('keeps the sum of two loud streams under the ceiling', () => {
+    const loud = new Float32Array(8000).fill(CEILING);
+    expect(peakOf(change(loud, loud))).toBeLessThanOrEqual(CEILING + 1e-7);
+    const square = loud.map((v, i) => (i % 90 < 45 ? v : -v));
+    expect(peakOf(change(square, noise(0.2, CEILING)))).toBeLessThanOrEqual(CEILING + 1e-7);
+  });
+  it('has no dip between two different sounds that leave room', () => {
+    const out = change(noise(0.2, 0.5, 3), noise(0.2, 0.5, 11));
+    expect(rms(out.subarray(1200, 1520))).toBeGreaterThan(rms(out.subarray(0, 900)) * 0.9);
+  });
+  it('takes the new stream at once when the old one has run dry before the change was due', () => {
+    const out = change(noise(0.01), noise(0.2));
+    expect(rms(out.subarray(1024))).toBeGreaterThan(0.1);
+  });
+  it('fades out on stop, and a start right after it stays under the ceiling', () => {
+    const loud = new Float32Array(8000).fill(CEILING);
+    const queue = new PlayQueue(SR, () => undefined);
+    const load = (id: number) => {
+      queue.command({ type: 'stream', id, after: null, alike: false });
+      queue.command({ type: 'samples', id, channels: [loud], last: false });
+    };
+    load(1);
+    play(queue, 4);
+    queue.command({ type: 'stop' });
+    const fading = play(queue, 2);
+    expect(biggestStep(fading)).toBeLessThan(0.01);
+    load(2);
+    const again = play(queue, 10);
+    expect(peakOf(again)).toBeLessThanOrEqual(CEILING + 1e-7);
+    expect(Math.abs(again[0] - fading[255])).toBeLessThan(0.01);
+    expect(again[1000]).toBeCloseTo(CEILING);
   });
 });

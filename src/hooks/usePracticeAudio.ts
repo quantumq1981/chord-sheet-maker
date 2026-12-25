@@ -239,6 +239,7 @@ export function usePracticeAudio(): PracticeAudio {
   /** Back to the start: of the loop when one is on, else of the recording. */
   const stop = useCallback(() => {
     halt(activeLoop(stateRef.current.loop)?.start ?? 0);
+    sessionRef.current?.player?.stop();
     patch({ pass: 0, passRate: stateRef.current.playbackRate });
   }, [halt, patch]);
 
