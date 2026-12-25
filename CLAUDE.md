@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-23 (Find free music in Practice audio: Internet Archive + direct links; Practice audio in Chart: Signalsmith Stretch; before that 2026-12-21: typed family contract `src/family/familyContract.ts`, vendored into BandLeaderHQ — the family hub; before that 2026-12-13: Read a page in TTP Scan — `ttp:decode:v1` intent "scan"; W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
+Last updated: 2026-12-25 (Practice audio rebuilt for sound quality: rendered ahead in a worker, the file itself at normal speed, exact pitch, limiter, waveform loops, speed trainer; before that 2026-12-23: Find free music in Practice audio, Practice audio in Chart; before that 2026-12-21: typed family contract `src/family/familyContract.ts`, vendored into BandLeaderHQ — the family hub; before that 2026-12-13: Read a page in TTP Scan — `ttp:decode:v1` intent "scan"; W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
 
 ---
 
@@ -518,25 +518,41 @@ chords included, still with no server. Open accepts MP3 / WAV / M4A (whatever th
   OffscreenCanvas or the CPU fallback's speed, memory on a 5-minute recording). **Not yet:** a pickup before bar 1, tempo
   changes, more than one instrument (full mixes stay Tab Translator Pro's).
 
-## ▶ Practice audio — a recording beside the chart (2026-12-23)
+## ▶ Practice audio — a recording beside the chart (2026-12-23, engine rebuilt 2026-12-25)
 
 Headphones button in the Chart toolbar → `components/PracticeAudioPanel.tsx`, a non-modal section above the score (a
-sheet would cover it; the old side panel is gone). Speed 0.5–1.5x and pitch ±12 st independently, scrubber, A-B loop.
-- **Library:** Signalsmith Stretch 1.3.2 (MIT), the npm `.mjs` unmodified as `public/audio/signalsmith-stretch.js` (SHA-256
-  pinned in a test; WASM embedded, no `.wasm`, no SharedArrayBuffer), fetched at the first ▶ only.
-- `audio/practiceTransport.ts` (pure: clock, loop, limits) · `audio/stretchNode.ts` (loader + types) ·
-  `hooks/usePracticeAudio.ts` (lifecycle: one AudioContext per file, `resume()` inside the tap, suspended when paused,
-  claims the iOS playback session). Tests beside each; the hook's run on a fake context.
-- **Library facts (measured / read in its source):** its `inputTime` messages run ahead of what is heard → the position is
-  computed from `ctx.currentTime`; always `schedule` with an explicit `input` (it wraps loops early, so its own carry-over is
-  wrong near B); it needs `numberOfInputs: 1` (with 0 its processor throws while inactive); it goes on in silence past the
-  end → the hook stops it; `import()` needs an absolute URL (relative resolves against `dist/assets/`, and Vite's dev server
-  refuses to import a relative public file).
-- Folding the panel keeps playing; leaving Chart pauses. The recording is not kept across reloads or in the Library.
-- Checked in Chromium (dev server, and the build under `/chord-sheet-maker/`) by measuring the output of a stepped-tone file:
-  pitch held at 0.5x, doubled at +12, loop wrap, displayed time = heard time; no overflow at 390 / 820 / 1366; hidden in print.
-  **iPhone checked by the owner 2026-12-23** on the live site: works, no issues (so the file input keeps its `accept`
-  list). iPad not reported yet.
+sheet would cover it). Speed 25–150 % in 1 % steps, pitch ±12 st and ±50 cents, waveform (`components/Waveform.tsx`: tap
+to seek, drag across to loop, drag / nudge / arrow keys on A and B, Zoom to loop), pause between repeats, speed trainer,
+volume. The settings fold; folding keeps playing. The recording is not kept across reloads or in the Library.
+
+**Why it was rebuilt** (the owner: "static and low-quality, whatever I upload"). Measured on the shipped code, headless and in
+Chromium; do not re-derive:
+- The npm package's own AudioWorklet **re-seeks its input on every 128-sample callback** → phases scrambled even at 1.0x: −1.4 dB
+  signal-to-error against the file; the same WASM streamed straight through is 131 dB. Never use that worklet again.
+- Scrambled phases bring back the peaks a master was limited to: **3–5 dB over full scale**, flattened by the browser, up to
+  85 clips/s (−31 dB distortion; the file itself −62) on 5 of 6 finished masters. That was the static. Any stretch does it → limiter.
+- The engine's own **pitch shifter is up to 31 cents out** (guitar low E, +1…+2.5 st); its time stretch is exact.
+- It ran a whole spectral block inside one audio callback on a minimum-latency context. Not shown to drop out here; gone anyway.
+- **Tried, not kept:** other block sizes / overlaps (no clear win over the library's 120 / 30 ms), and a harmonic / percussive split with
+  onset-locked timing (attacks ~0.5 dB better, spectrum 1–5 dB worse, 8× the CPU). Rubber Band is GPL.
+
+**How it works now** — `src/audio/practice/` (pure except the last three; tests run the real WASM in Node):
+- `timeline.ts` which moment of the recording sounds when (loops on whole samples, rests, trainer: speed changes exactly on the loop
+  point) · `sourceReader.ts` loop joined by a 10 ms crossfade · `stretchVoice.ts` pitch = stretch × `resampler.ts` (exact to 0.1 cent) ·
+  `limiter.ts` look-ahead, transparent below −1 dBFS · `streamRenderer.ts` normal speed and pitch = **the file's own samples** ×
+  one gain (peak at most −3 dBFS; loud records play ~3–4 dB lower, the same at every speed).
+- `practiceWorker.ts` renders up to 3 s ahead → the page passes it on → `playerWorklet.ts` only copies (`playQueue.ts`, crossfades between
+  streams). `practicePlayer.ts` is the controller: **every change of speed / pitch / loop starts a new stream 80 ms ahead**.
+- `createPracticePlayer.ts` browser glue: worker at load, `addModule` only after `resume()` in the tap (the order that worked on the
+  owner's iPhone). Context `latencyHint: 'playback'`; the position subtracts `outputLatency`, so Set A lands on what a
+  Bluetooth speaker is playing.
+- WASM: `src/audio/vendor/` — `node scripts/build-stretch-core.mjs` cuts the module out of the published file (SHA-256 pinned).
+  `_reset()` keeps old state: reset = `_presetDefault`.
+- **Measured after:** Chromium's output vs the file at 100 %: **123 dB**; no clips on the 6 masters at any setting; limiter active ≤ 8 % of
+  the time, ≤ 2.1 dB; 26–50× real time; no gap with the page frozen for 2 s. Tests `practice/__tests__` (43; mutations caught), hook tests.
+- Checked at 390 / 820 / 1366 (build and dev server). **Device check pending:** iPhone / iPad on a Bluetooth speaker (the old engine
+  was checked 2026-12-23; this one is new).
+- Tab Translator Pro's 🎯 Practice loop still slows with WSOLA and has no limiter: move it onto this engine when next touched.
 - **Find free music (2026-12-23):** `audio/freeMusic.ts` (pure: what was typed → a search, an Archive item or a file; answers →
   shows and tracks) + `components/FreeMusicSearch.tsx`; the hook's `loadUrl` downloads into the same player.
   - **Internet Archive** needs no key, and its search, metadata and MP3s (through the redirect) all send CORS `*` (measured). Anyone
@@ -597,7 +613,7 @@ src/
 ├── shell/                       Family shell: places, Share/Chart settings sheets, icons (pure models tested)
 ├── library/                     W4 Library: saved songs + setlists (model.ts pure, store.ts IndexedDB, LibraryPlace.tsx)
 ├── write/                       Write place (W2–W5): EditScore model, ops, fingering, MIDI in, Type chords (progression/voicing/patterns), transpose
-├── audio/                       W6 audio in: live mic (FFT, YIN, tracker; micInput.ts) and recordings (Basic Pitch worker, tempo, chords, notesFromAudio); practice player (practiceTransport, stretchNode)
+├── audio/                       W6 audio in: live mic (FFT, YIN, tracker; micInput.ts) and recordings (Basic Pitch worker, tempo, chords, notesFromAudio); practice player (practice/, practiceTransport.ts)
 ├── agent/                       W5 Ask: Claude tool use over the Write ops (commands, tools, summary, agent loop pure; client.ts = SDK)
 ├── styles.css                   UI + print media styles
 ├── models/

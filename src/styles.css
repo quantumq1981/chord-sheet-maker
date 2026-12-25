@@ -2381,18 +2381,39 @@ details.share-group > summary,
 .practice-audio__title { margin: 0; font-size: 16px; }
 .practice-audio__file { flex: 1 1 8rem; min-width: 0; font-size: 14px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .practice-audio__error { margin: 0; font-size: 14px; color: var(--error-text); }
-.practice-audio__play { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); }
-/* Its own row on a phone: too short to aim with beside the buttons. */
-.practice-audio__play input[type='range'] { flex: 1 1 14rem; min-width: 0; min-height: 44px; accent-color: var(--brand); }
+/* Tap to go there, drag across to loop a passage, drag A or B. A vertical swipe still scrolls the page. */
+.waveform { position: relative; height: 88px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.waveform canvas { display: block; width: 100%; height: 100%; color: var(--text-muted); }
+.waveform__loop { position: absolute; inset: 0 auto 0 0; background: var(--brand); opacity: 0.18; pointer-events: none; }
+.waveform__loop--off { background: var(--text-muted); }
+.waveform__playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--brand); pointer-events: none; }
+.waveform__playhead[hidden] { display: none; }
+/* The part to grab lies outside the loop, so A and B of a short loop don't cover each other. */
+.waveform__handle { position: absolute; top: 0; bottom: 0; width: 28px; cursor: ew-resize; touch-action: none; }
+.waveform__handle--start { margin-left: -28px; border-right: 2px solid var(--brand-dark); }
+.waveform__handle--end { border-left: 2px solid var(--brand-dark); }
+.waveform__handle span { position: absolute; bottom: 0; padding: 1px 6px; background: var(--brand-dark); color: var(--text-inverse); font: 700 12px var(--ui-font); }
+.waveform__handle--start span { right: 0; border-radius: var(--radius) 0 0 0; }
+.waveform__handle--end span { left: 0; border-radius: 0 var(--radius) 0 0; }
+.practice-audio__play { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.practice-audio__volume { display: flex; flex: 1 1 10rem; align-items: center; gap: var(--space-2); max-width: 20rem; font-size: 14px; }
+.practice-audio__volume input, .practice-audio__fine input { flex: 1 1 auto; min-width: 0; min-height: 32px; accent-color: var(--brand); }
+.practice-audio__fine { display: flex; flex-direction: column; font-size: 14px; }
+.practice-audio__stepper { display: inline-flex; align-items: center; }
+.practice-audio__choice { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 14px; }
+/* 16px: iOS zooms the page into anything smaller. */
+.practice-audio__choice select { min-height: 40px; padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); font: 16px var(--ui-font); }
 .practice-audio__controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--space-2) var(--space-6); }
 .practice-audio fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
-.practice-audio legend { padding: 0; font-size: 14px; font-weight: 600; }
+.practice-audio__controls[hidden] { display: none; }
+.practice-audio legend { padding: 0; margin-bottom: var(--space-1); font-size: 14px; font-weight: 600; }
 .practice-audio__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 44px; }
+.practice-audio__row + .practice-audio__row, .practice-audio__row + .practice-audio__fine, .practice-audio__row + .setting-hint { margin-top: var(--space-2); }
 .practice-audio__row input[type='range'] { flex: 1 1 100%; min-width: 0; min-height: 32px; accent-color: var(--brand); }
 .practice-audio__row .btn-quiet { border: 1px solid var(--line); background: var(--surface); }
 .practice-audio__row .btn-quiet[aria-pressed='true'] { background: var(--tint); color: var(--brand-dark); border-color: var(--brand); }
 .practice-audio__row .btn-quiet:disabled { opacity: 0.4; cursor: default; }
-.practice-audio__value { min-width: 3.5rem; text-align: center; font: 14px var(--chord-font); }
+.practice-audio__value { min-width: 3.75rem; padding: 0 var(--space-1); text-align: center; font: 14px var(--chord-font); white-space: nowrap; }
 .practice-audio__find { border: 1px solid var(--line); background: var(--surface); }
 .free-music { display: flex; flex-direction: column; gap: var(--space-2); }
 .free-music__form { display: flex; gap: var(--space-2); }
@@ -2415,5 +2436,7 @@ details.share-group > summary,
 .free-music__row:disabled { opacity: 0.5; cursor: default; }
 @media (pointer: coarse) {
   .practice-audio .upload-btn { min-height: 44px; }
-  .practice-audio__row input[type='range'] { min-height: 44px; }
+  .practice-audio__row input[type='range'], .practice-audio__volume input, .practice-audio__fine input, .practice-audio__choice select { min-height: 44px; }
+  .waveform__handle { width: 44px; }
+  .waveform__handle--start { margin-left: -44px; }
 }

@@ -1,16 +1,16 @@
-// usePracticeAudio.ts — a recording to practise with: speed and pitch changed separately (Signalsmith
-// Stretch in an AudioWorklet), with an A-B loop. This hook owns the Web Audio lifecycle; the arithmetic is
-// audio/practiceTransport.ts and the worklet loader audio/stretchNode.ts.
+// usePracticeAudio.ts — a recording to practise with: speed, pitch, a loop, a speed trainer. This hook owns the
+// Web Audio lifecycle and the settings; audio/practice/ makes the sound and audio/practiceTransport.ts the arithmetic.
 //
 // One AudioContext per loaded file, closed when another file is loaded or the component unmounts. play()
 // calls resume() before its first await, inside the tap, which is what iOS Safari asks for.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  activeLoop, clampPosition, clampRate, clampSemitones, entryPosition, positionAt, withLoopEnd, withLoopStart,
-  type ClockAnchor, type LoopPoints,
+  activeLoop, clampCents, clampPosition, clampRate, clampSemitones, loopOver, moveLoopPoint, NO_LOOP, TRAINER_OFF,
+  withLoopEnd, withLoopStart, type LoopPoints, type TrainerSettings,
 } from '../audio/practiceTransport';
-import { createStretchNode, type StretchNode } from '../audio/stretchNode';
+import { loadRecording, type LoadedRecording } from '../audio/practice/createPracticePlayer';
+import type { PlayerSettings, PracticePlayer } from '../audio/practice/practicePlayer';
 import { claimPlayback, releasePlayback } from '../shell/audioSession';
 
 export interface PracticeAudioState {
@@ -21,11 +21,20 @@ export interface PracticeAudioState {
   /** Seconds in the recording (not slowed or sped up). */
   currentTime: number;
   duration: number;
+  /** Lowest and highest sample of each slice of the recording, in pairs. */
+  peaks: Float32Array | null;
   playbackRate: number;
   pitchSemitones: number;
-  loopEnabled: boolean;
-  loopStart: number | null;
-  loopEnd: number | null;
+  pitchCents: number;
+  loop: LoopPoints;
+  /** Silence between repeats, seconds. */
+  rest: number;
+  trainer: TrainerSettings;
+  /** 0 to 1. */
+  volume: number;
+  /** Repeats of the loop so far, and the speed of this one. */
+  pass: number;
+  passRate: number;
   error: string | null;
 }
 
@@ -37,33 +46,38 @@ export interface PracticeAudio extends PracticeAudioState {
   pause: () => void;
   stop: () => void;
   seek: (seconds: number) => void;
+  skip: (seconds: number) => void;
   setPlaybackRate: (rate: number) => void;
   setPitchSemitones: (semitones: number) => void;
+  setPitchCents: (cents: number) => void;
   setLoopA: () => void;
   setLoopB: () => void;
+  moveLoop: (which: 'start' | 'end', seconds: number) => void;
+  loopPassage: (from: number, to: number) => void;
   toggleLoop: () => void;
   clearLoop: () => void;
+  setRest: (seconds: number) => void;
+  setTrainer: (change: Partial<TrainerSettings>) => void;
+  setVolume: (volume: number) => void;
 }
 
 const INITIAL: PracticeAudioState = {
-  fileName: '', isLoading: false, isLoaded: false, isPlaying: false, currentTime: 0, duration: 0,
-  playbackRate: 1, pitchSemitones: 0, loopEnabled: false, loopStart: null, loopEnd: null, error: null,
+  fileName: '', isLoading: false, isLoaded: false, isPlaying: false, currentTime: 0, duration: 0, peaks: null,
+  playbackRate: 1, pitchSemitones: 0, pitchCents: 0, loop: NO_LOOP, rest: 0, trainer: TRAINER_OFF, volume: 1,
+  pass: 0, passRate: 1, error: null,
 };
 
-/** Starts and seeks are scheduled this far ahead: more than the node's latency, so the attack isn't lost. */
-const START_LEAD_SECONDS = 0.1;
 const TICK_MS = 50;
-/** After a pause, time for the node's tail to fade before the context (and its CPU use) is suspended. */
+/** After a pause, time for the fade-out before the context (and its CPU use) is suspended. */
 const SUSPEND_AFTER_MS = 300;
+const VOLUME_FADE_SECONDS = 0.02;
 
 interface Session {
   ctx: AudioContext;
-  /** Dropped once the node has the samples. */
-  buffer: AudioBuffer | null;
-  nodePromise: Promise<StretchNode> | null;
-  node: StretchNode | null;
-  /** Set while playing. */
-  anchor: ClockAnchor | null;
+  recording: LoadedRecording | null;
+  starting: Promise<{ player: PracticePlayer; volume: AudioParam }> | null;
+  player: PracticePlayer | null;
+  volume: AudioParam | null;
   /** Stops a download still in progress. */
   download: AbortController;
   suspendTimer?: ReturnType<typeof setTimeout>;
@@ -73,10 +87,21 @@ function createContext(): AudioContext {
   const w = window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
   const Ctor = w.AudioContext ?? w.webkitAudioContext;
   if (!Ctor) throw new Error('This browser has no Web Audio.');
-  return new Ctor();
+  // Nothing here has to answer within milliseconds: let the browser use big, safe buffers.
+  return new Ctor({ latencyHint: 'playback' });
 }
 
-const loopOf = (s: PracticeAudioState): LoopPoints => ({ enabled: s.loopEnabled, start: s.loopStart, end: s.loopEnd });
+/** The rest and the trainer only mean something in a loop. */
+const settingsOf = (s: PracticeAudioState): PlayerSettings => {
+  const loop = activeLoop(s.loop);
+  const { enabled, to, step, every } = s.trainer;
+  return {
+    rate: s.playbackRate, semitones: s.pitchSemitones + s.pitchCents / 100, loop,
+    rest: loop ? s.rest : 0, trainer: loop && enabled ? { to, step, every } : null,
+  };
+};
+/** Loudness follows the square better than the number itself. */
+const gainOf = (volume: number): number => volume * volume;
 const reasonOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function usePracticeAudio(): PracticeAudio {
@@ -102,41 +127,23 @@ export function usePracticeAudio(): PracticeAudio {
 
   /** The position heard now. */
   const position = useCallback((): number => {
-    const s = sessionRef.current;
-    const st = stateRef.current;
-    if (!s?.anchor) return st.currentTime;
-    return positionAt(s.anchor, s.ctx.currentTime, activeLoop(loopOf(st)), st.duration);
+    const player = sessionRef.current?.player;
+    return player?.isPlaying ? player.place().seconds : stateRef.current.currentTime;
   }, []);
 
-  /** Tell the node to play from `from` with the current speed, pitch and loop. */
-  const scheduleFrom = useCallback((from: number, lead: number) => {
-    const s = sessionRef.current;
-    if (!s?.node) return;
-    const st = stateRef.current;
-    const loop = activeLoop(loopOf(st));
-    const input = entryPosition(from, loop);
-    const at = s.ctx.currentTime + lead;
-    s.anchor = { at, position: input, rate: st.playbackRate };
-    void s.node.schedule({
-      active: true, output: at, input, rate: st.playbackRate, semitones: st.pitchSemitones,
-      loopStart: loop?.start ?? 0, loopEnd: loop?.end ?? 0,
-    });
-    patch({ currentTime: input });
-  }, [patch]);
-
-  /** Go quiet with the playhead at `at`; also cancels a start still in progress. */
-  const halt = useCallback((at: number) => {
+  /** Go quiet with the playhead at `at` (null: where it is); also cancels a start still in progress. */
+  const halt = useCallback((at: number | null) => {
     playId.current++;
     const s = sessionRef.current;
+    const to = at ?? position();
     if (s) {
-      if (s.anchor) void s.node?.schedule({ active: false, output: s.ctx.currentTime, input: at });
-      s.anchor = null;
+      if (s.player?.isPlaying) s.player.pause();
       clearTimeout(s.suspendTimer);
       s.suspendTimer = setTimeout(() => { void s.ctx.suspend().catch(() => undefined); }, SUSPEND_AFTER_MS);
     }
     holdAudioSession(false);
-    patch({ isPlaying: false, currentTime: at });
-  }, [holdAudioSession, patch]);
+    patch({ isPlaying: false, currentTime: to });
+  }, [holdAudioSession, patch, position]);
 
   const dispose = useCallback(() => {
     loadId.current++;
@@ -147,38 +154,41 @@ export function usePracticeAudio(): PracticeAudio {
     if (!s) return;
     clearTimeout(s.suspendTimer);
     s.download.abort();
-    s.anchor = null;
     s.ctx.onstatechange = null;
-    s.node?.disconnect();
+    s.player?.dispose();
+    s.recording?.dispose();
     void s.ctx.close().catch(() => undefined);
   }, [holdAudioSession]);
 
   useEffect(() => dispose, [dispose]);
 
-  const pause = useCallback(() => halt(position()), [halt, position]);
+  const pause = useCallback(() => halt(null), [halt]);
 
   const load = useCallback(async (name: string, read: (signal: AbortSignal) => Promise<ArrayBuffer>, unreadable: string) => {
     dispose();
     const id = loadId.current;
-    patch({ ...INITIAL, fileName: name, isLoading: true });
-    let error = unreadable;
+    patch({ ...INITIAL, volume: stateRef.current.volume, fileName: name, isLoading: true });
+    let error: string | null = unreadable;
     try {
       const ctx = createContext();
-      const session: Session = { ctx, buffer: null, nodePromise: null, node: null, anchor: null, download: new AbortController() };
+      const session: Session = { ctx, recording: null, starting: null, player: null, volume: null, download: new AbortController() };
       sessionRef.current = session;
       // A phone call or another app can stop the context: show it as paused.
-      ctx.onstatechange = () => { if (session.anchor && ctx.state !== 'running') pause(); };
+      ctx.onstatechange = () => { if (session.player?.isPlaying && ctx.state !== 'running') pause(); };
       const bytes = await read(session.download.signal);
       if (id !== loadId.current) return;
       error = `This browser can't play “${name}”. MP3, WAV and M4A work everywhere; OGG needs a recent browser.`;
       const buffer = await ctx.decodeAudioData(bytes);
       if (id !== loadId.current) return;
-      session.buffer = buffer;
-      patch({ isLoading: false, isLoaded: true, duration: buffer.duration });
-    } catch {
+      error = null;
+      const recording = await loadRecording(ctx, buffer);
+      if (id !== loadId.current) { recording.dispose(); return; }
+      session.recording = recording;
+      patch({ isLoading: false, isLoaded: true, duration: buffer.duration, peaks: recording.peaks });
+    } catch (e) {
       if (id !== loadId.current) return;
       dispose();
-      patch({ isLoading: false, error });
+      patch({ isLoading: false, error: error ?? `“${name}” couldn't be opened: ${reasonOf(e)}` });
     }
   }, [dispose, patch, pause]);
 
@@ -194,7 +204,7 @@ export function usePracticeAudio(): PracticeAudio {
 
   const play = useCallback(async () => {
     const s = sessionRef.current;
-    if (!s || !stateRef.current.isLoaded || s.anchor) return;
+    if (!s?.recording || s.player?.isPlaying) return;
     const id = ++playId.current;
     clearTimeout(s.suspendTimer);
     holdAudioSession(true);
@@ -202,80 +212,108 @@ export function usePracticeAudio(): PracticeAudio {
     try {
       await s.ctx.resume();
       if (sessionRef.current !== s) return;
-      if (s.buffer) s.nodePromise ??= createStretchNode(s.ctx, s.buffer);
-      const node = await s.nodePromise;
-      if (!node || sessionRef.current !== s) return;
-      if (!s.node) {
-        s.node = node;
-        s.buffer = null;
-        node.connect(s.ctx.destination);
+      s.starting ??= s.recording.createPlayer({
+        onEnded: () => halt(0),
+        onFailed: (message) => { halt(null); patch({ error: `Playback stopped: ${message}` }); },
+      });
+      const { player, volume } = await s.starting;
+      if (sessionRef.current !== s) return;
+      if (!s.player) {
+        s.player = player;
+        s.volume = volume;
+        volume.value = gainOf(stateRef.current.volume);
       }
       if (id !== playId.current) return;
       const st = stateRef.current;
+      player.update(settingsOf(st));
+      player.play(st.currentTime >= st.duration ? 0 : st.currentTime);
       patch({ isPlaying: true });
-      scheduleFrom(st.currentTime >= st.duration ? 0 : st.currentTime, START_LEAD_SECONDS);
     } catch (e) {
-      if (!s.node) s.nodePromise = null;
+      if (!s.player) s.starting = null;
       if (sessionRef.current !== s || id !== playId.current) return;
       holdAudioSession(false);
       patch({ isPlaying: false, error: `Playback couldn't start: ${reasonOf(e)}` });
     }
-  }, [holdAudioSession, patch, scheduleFrom]);
+  }, [halt, holdAudioSession, patch]);
 
   /** Back to the start: of the loop when one is on, else of the recording. */
-  const stop = useCallback(() => halt(activeLoop(loopOf(stateRef.current))?.start ?? 0), [halt]);
+  const stop = useCallback(() => {
+    halt(activeLoop(stateRef.current.loop)?.start ?? 0);
+    patch({ pass: 0, passRate: stateRef.current.playbackRate });
+  }, [halt, patch]);
 
   const seek = useCallback((seconds: number) => {
     const st = stateRef.current;
     if (!st.isLoaded) return;
     const to = clampPosition(seconds, st.duration);
-    if (sessionRef.current?.anchor) scheduleFrom(to, START_LEAD_SECONDS);
-    else patch({ currentTime: to });
-  }, [patch, scheduleFrom]);
+    sessionRef.current?.player?.seek(to);
+    patch({ currentTime: to });
+  }, [patch]);
+  const skip = useCallback((seconds: number) => seek(position() + seconds), [position, seek]);
 
-  /** Change speed, pitch or loop, from where playback is now (read before the change). */
+  /** Change speed, pitch or loop; playback goes on from where it is. */
   const change = useCallback((next: Partial<PracticeAudioState>) => {
-    const from = position();
     patch(next);
-    if (sessionRef.current?.anchor) scheduleFrom(from, 0);
-  }, [patch, position, scheduleFrom]);
-
-  const changeLoop = useCallback((loop: LoopPoints) => {
-    change({ loopEnabled: loop.enabled, loopStart: loop.start, loopEnd: loop.end, error: null });
-  }, [change]);
+    sessionRef.current?.player?.update(settingsOf(stateRef.current));
+  }, [patch]);
 
   const setPlaybackRate = useCallback((rate: number) => change({ playbackRate: clampRate(rate) }), [change]);
   const setPitchSemitones = useCallback((n: number) => change({ pitchSemitones: clampSemitones(n) }), [change]);
+  const setPitchCents = useCallback((n: number) => change({ pitchCents: clampCents(n) }), [change]);
+  const setRest = useCallback((seconds: number) => change({ rest: Math.max(0, seconds) }), [change]);
+  const setTrainer = useCallback((next: Partial<TrainerSettings>) => {
+    const trainer = { ...stateRef.current.trainer, ...next };
+    change({ trainer: { ...trainer, to: clampRate(trainer.to) } });
+  }, [change]);
+
+  const changeLoop = useCallback((loop: LoopPoints) => change({ loop, error: null }), [change]);
   const setLoopA = useCallback(() => {
-    if (stateRef.current.isLoaded) changeLoop(withLoopStart(loopOf(stateRef.current), position()));
+    if (stateRef.current.isLoaded) changeLoop(withLoopStart(stateRef.current.loop, position()));
   }, [changeLoop, position]);
   const setLoopB = useCallback(() => {
     if (!stateRef.current.isLoaded) return;
-    const loop = withLoopEnd(loopOf(stateRef.current), position());
+    const loop = withLoopEnd(stateRef.current.loop, position());
     if (loop) changeLoop(loop);
     else patch({ error: 'B has to come after A. Move on from A, then set B.' });
   }, [changeLoop, patch, position]);
+  const moveLoop = useCallback((which: 'start' | 'end', seconds: number) => {
+    const st = stateRef.current;
+    changeLoop(moveLoopPoint(st.loop, which, seconds, st.duration));
+  }, [changeLoop]);
+  const loopPassage = useCallback((from: number, to: number) => {
+    const loop = loopOver(from, to, stateRef.current.duration);
+    if (!loop) return;
+    changeLoop(loop);
+    seek(loop.start!);
+  }, [changeLoop, seek]);
   const toggleLoop = useCallback(() => {
-    const loop = loopOf(stateRef.current);
+    const { loop } = stateRef.current;
     if (loop.start !== null && loop.end !== null) changeLoop({ ...loop, enabled: !loop.enabled });
   }, [changeLoop]);
-  const clearLoop = useCallback(() => changeLoop({ enabled: false, start: null, end: null }), [changeLoop]);
+  const clearLoop = useCallback(() => changeLoop(NO_LOOP), [changeLoop]);
 
-  // The playhead, and the end of the recording (the node itself just goes on in silence).
+  const setVolume = useCallback((volume: number) => {
+    const to = Math.min(1, Math.max(0, volume));
+    patch({ volume: to });
+    const s = sessionRef.current;
+    s?.volume?.setTargetAtTime(gainOf(to), s.ctx.currentTime, VOLUME_FADE_SECONDS);
+  }, [patch]);
+
+  // The playhead.
   const { isPlaying } = state;
   useEffect(() => {
     if (!isPlaying) return undefined;
     const timer = setInterval(() => {
-      const st = stateRef.current;
-      const now = position();
-      if (now >= st.duration && !activeLoop(loopOf(st))) halt(0);
-      else patch({ currentTime: now });
+      const player = sessionRef.current?.player;
+      if (!player?.isPlaying) return;
+      const place = player.place();
+      patch({ currentTime: place.seconds, pass: place.pass, ...(place.rate > 0 ? { passRate: place.rate } : {}) });
     }, TICK_MS);
     return () => clearInterval(timer);
-  }, [isPlaying, halt, patch, position]);
+  }, [isPlaying, patch]);
 
   return {
-    ...state, loadFile, loadUrl, play, pause, stop, seek, setPlaybackRate, setPitchSemitones, setLoopA, setLoopB,
-    toggleLoop, clearLoop,
+    ...state, loadFile, loadUrl, play, pause, stop, seek, skip, setPlaybackRate, setPitchSemitones, setPitchCents,
+    setLoopA, setLoopB, moveLoop, loopPassage, toggleLoop, clearLoop, setRest, setTrainer, setVolume,
   };
 }
