@@ -29,7 +29,7 @@ npm run build
 
 ## Practice audio
 
-With a chart open, the headphones button in the chart toolbar shows **Practice audio**: load an `.mp3`, `.wav`, `.ogg` or `.m4a` and play it beside the chart at 0.5x–1.5x speed without changing its pitch, up to 12 semitones up or down without changing its speed, with an A-B loop. The file stays on the device.
+With a chart open, the headphones button in the chart toolbar shows **Practice audio**: load an `.mp3`, `.wav`, `.ogg` or `.m4a` and play it beside the chart at 25–150 % speed without changing its pitch, up to 12 semitones up or down (and by the cent) without changing its speed. Drag across the waveform to loop a passage; add a pause between repeats, or a speed trainer that gets faster as it repeats. At normal speed and pitch you hear the file's own samples. The file stays on the device.
 
 **Find free music** searches the [Internet Archive](https://archive.org/details/etree) for live shows by artists who allow taping and for Creative Commons or public-domain music, and loads a track straight into the player. It also takes a direct `https://` link to an audio file on a site that lets web pages read it, such as a file in a public GitHub repository. Check that you may use a file before you share anything made with it.
 
@@ -53,7 +53,7 @@ For iOS Safari, exports use a best-effort fallback by opening the generated blob
 
 - **AlphaTab** (`@coderline/alphatab`) is licensed under **MPL-2.0**.
 - This repository does not modify AlphaTab source files. If any local modifications are made in the future, they must remain available under MPL-2.0 terms.
-- **Signalsmith Stretch** (`signalsmith-stretch` 1.3.2, © Geraint Luff / Signalsmith Audio Ltd.) is licensed under the **MIT License**. The published file is served unmodified from `public/audio/`, with its licence in `public/audio/LICENSE.signalsmith-stretch.txt`.
+- **Signalsmith Stretch** (`signalsmith-stretch` 1.3.2, © Geraint Luff / Signalsmith Audio Ltd.) is licensed under the **MIT License**. Its WASM module is used unmodified, cut from the published file by `scripts/build-stretch-core.mjs`; the licence is served as `public/audio/LICENSE.signalsmith-stretch.txt`.
 
 
 ## ChordPro Export
