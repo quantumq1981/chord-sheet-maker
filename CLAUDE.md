@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-28 (startup: the big libraries load on demand, first page 1.6 MB → 150 KB; before that 2026-12-25: Practice audio rebuilt for sound quality: rendered ahead in a worker, the file itself at normal speed, exact pitch, limiter, waveform loops, speed trainer; before that 2026-12-23: Find free music in Practice audio, Practice audio in Chart; before that 2026-12-21: typed family contract `src/family/familyContract.ts`, vendored into BandLeaderHQ — the family hub; before that 2026-12-13: Read a page in TTP Scan — `ttp:decode:v1` intent "scan"; W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
+Last updated: 2026-12-28 (family contract 1.1.0 + the shared inbox back to Band Maverick Pro; startup: the big libraries load on demand, first page 1.6 MB → 150 KB; before that 2026-12-25: Practice audio rebuilt for sound quality: rendered ahead in a worker, the file itself at normal speed, exact pitch, limiter, waveform loops, speed trainer; before that 2026-12-23: Find free music in Practice audio, Practice audio in Chart; before that 2026-12-21: typed family contract `src/family/familyContract.ts`, vendored into Band Maverick Pro — the family hub; before that 2026-12-13: Read a page in TTP Scan — `ttp:decode:v1` intent "scan"; W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
 
 ---
 
@@ -29,11 +29,11 @@ Claude key), **W6 audio in** (part 1 ✅ live mic into the take; part 2 ✅ reco
 (`docs/FAMILY-DESIGN.md` §5, W4 row added in all three repos 2026-12-12). **Session handoff (state, gotchas, open items, how to verify):
 `docs/SESSION-HANDOFF-AND-INTEGRATION.md` → "Start here".**
 
-## ▶ Family contract + BandLeaderHQ as the hub (2026-12-21) — read first for any hand-off work
+## ▶ Family contract + Band Maverick Pro as the hub (2026-12-21) — read first for any hand-off work
 
-- **BandLeaderHQ** (`quantumq1981/Setlist-Generator-v3.0.1-bandmgtpro`, same origin) is now the family's **hub**
+- **Band Maverick Pro** (`quantumq1981/Setlist-Generator-v3.0.1-bandmgtpro`, same origin) is now the family's **hub**
   (owner decision): it owns songs, setlists and gigs; this app and TTP / Pro own artifacts. Phases: 0 typed
-  contract ✅, 1 hub → apps ✅ (BandLeaderHQ only; uses this repo's `csm:edit:v1` receiver unchanged), 2 apps →
+  contract ✅, 1 hub → apps ✅ (Band Maverick Pro only; uses this repo's `csm:edit:v1` receiver unchanged), 2 apps →
   hub (`blhq:inbox:v1`), 3 setlist push, 4–5 storage + family backup. Plan + spec: `docs/HANDOFF-CONTRACT.md`
   ("The typed contract", "Hub reference", "Reserved — blhq:inbox:v1").
 - **`src/family/familyContract.ts` is the single source of truth** for every hand-off channel (keys, paths,
@@ -44,9 +44,14 @@ Claude key), **W6 audio in** (part 1 ✅ live mic into the take; part 2 ✅ reco
   AFTER the input fields, so rebuilding a received envelope never keeps the old sender (Codex P2 on #276).
 - **Vendoring:** `node scripts/build-family-contract.mjs` → `src/family/vendor/family-contract.js` (UMD,
   sha-stamped; the suite fails when stale). Copy it byte-for-byte (+ fixtures) into other repos — never edit a
-  copy. Vendored in BandLeaderHQ so far; TTP and Pro get it in Phase 2, when they first send to the hub.
-- Not yet migrated: `editHandoff.ts` / `scanHandoff.ts` keep their own readers/builders (behaviour-identical;
-  the tests pin them to the contract). Move them onto the contract when next touched.
+  copy. Vendored in Band Maverick Pro so far; TTP and Pro get it in Phase 2, when they first send to the hub.
+- **1.1.0 (2026-12-28): the shared inbox.** Work going BACK to Band Maverick Pro travels in one IndexedDB database all four apps open
+  (`family-inbox`), not in localStorage: `src/family/familyInbox.ts` — `sendToHub` (saves the envelope with the files' bytes beside it, then
+  asks over a BroadcastChannel whether a hub tab is open, because two hub tabs lock each other), `readInbox` (names damaged records, forgets
+  them after 30 days), `answerAsHub`. Pure but for `idbInboxBackend` / `openTalk`; tests `familyInbox.test.ts`. Artifacts may name a `file`; new format `svg`.
+  `node scripts/build-family-contract.mjs` writes **both** vendored files; vendor and load both, the contract first.
+- This app's own senders and `editHandoff.ts` / `scanHandoff.ts` read and build through the contract now (the paths and keys live only there). A
+  received `hub` is on the parsed envelope; keeping it with the song and the Save to Band Maverick Pro row come next (Phase 2, B5).
 
 ## ▶ Startup: the big libraries load on demand (2026-12-28) — read before adding an import to App.tsx
 

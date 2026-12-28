@@ -89,6 +89,7 @@ import { midiImportSummary, midiToEditScore, planMidi, type MidiPartChoice, type
 import MidiImportSheet from './write/MidiImportSheet';
 import AudioImportSheet, { type AudioPick } from './write/AudioImportSheet';
 import { audioSummary, type AudioReadResult } from './audio/notesFromAudio';
+import { buildChartEnvelope, buildDecodeEnvelope, channelUrl, CHANNELS } from './family/familyContract';
 import { pageKind, sendPageToScan } from './shell/scanHandoff';
 import { EDIT_HANDOFF_KEY, EDIT_HANDOFF_PARAM, parseEditEnvelope, senderName } from './shell/editHandoff';
 import type { Cursor, EditScore } from './write/model';
@@ -1816,22 +1817,14 @@ else{window.addEventListener('load',go,{once:true});}
         return;
       }
 
-      const payload = {
-        v: 1,
-        source: 'chord-sheet-maker',
-        createdAt: new Date().toISOString(),
-        title,
-        transposeSemitones,
-        enharmonic: transposeEnharmonic,
-        formats,
-      };
-      localStorage.setItem('csm:handoff:v1', JSON.stringify(payload));
+      const built = buildChartEnvelope({ title, transposeSemitones, enharmonic: transposeEnharmonic, formats }, { source: 'chord-sheet-maker' });
+      if (!built.ok) { showExportError(built.reason); return; }
+      localStorage.setItem(CHANNELS.chart.key, built.json);
 
       // Both apps are served from the same GitHub Pages origin, so localStorage
       // is shared. Navigate (same tab) to avoid mobile popup blocking after await.
-      const proUrl = `${window.location.origin}/chord-sheet-maker-pro/?import=handoff`;
       showExportSuccess('Sent to Pro — opening Chord Sheet Maker Pro…');
-      window.location.assign(proUrl);
+      window.location.assign(channelUrl('chart', window.location.origin));
     } catch (error) {
       showExportError(`Open in Pro failed: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -1852,13 +1845,11 @@ else{window.addEventListener('load',go,{once:true});}
         if (isMxl || !/\.(musicxml|xml)$/i.test(filename)) filename = filename.replace(/\.[^.]+$/, '') + '.musicxml';
       }
       if (!bytes) { showExportError('Load a MusicXML or Guitar Pro score first.'); return; }
-      let bin = '';
-      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 0x8000)));
-      const b64 = btoa(bin);
-      if (b64.length > 4_500_000) { showExportError('That score is too large to hand off (~3 MB max) — open it directly in Tab Translator Pro.'); return; }
-      localStorage.setItem('ttp:decode:v1', JSON.stringify({ v: 1, source: 'chord-sheet-maker', createdAt: new Date().toISOString(), filename, b64, intent: 'link' }));
+      const built = buildDecodeEnvelope({ filename, bytes, intent: 'link' }, { source: 'chord-sheet-maker' });
+      if (!built.ok) { showExportError(built.reason); return; }
+      localStorage.setItem(CHANNELS.decode.key, built.json);
       showExportSuccess('Sent to Tab Translator Pro — add the recording there…');
-      window.location.assign(`${window.location.origin}/Tab-Translator-Pro/?import=decode`);
+      window.location.assign(channelUrl('decode', window.location.origin));
     } catch (error) {
       showExportError(`Link a recording failed: ${error instanceof Error ? error.message : String(error)}`);
     }

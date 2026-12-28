@@ -1,6 +1,6 @@
 // familyContract.ts — the ONE typed definition of how the four family apps hand work to each other.
 //
-//   BandLeaderHQ (the hub: songs, setlists, gigs)        /Setlist-Generator-v3.0.1-bandmgtpro/
+//   Band Maverick Pro (the hub: songs, setlists, gigs)    /Setlist-Generator-v3.0.1-bandmgtpro/
 //   Chord Sheet Maker Pro (finish: fake book, Perform)    /chord-sheet-maker-pro/
 //   Chord Sheet Maker (write: score & tab editor)         /chord-sheet-maker/
 //   Tab-Translator-Pro (recognize: tab/PDF/audio → chords) /Tab-Translator-Pro/
@@ -20,10 +20,11 @@
 // (src/family/vendor/family-contract.js, with a sha256 stamp). Change it here, regenerate, copy the
 // generated file — never edit a vendored copy.
 
-export const FAMILY_CONTRACT_VERSION = '1.0.0';
+export const FAMILY_CONTRACT_VERSION = '1.1.0';
 
 export const FAMILY_ORIGIN = 'https://quantumq1981.github.io';
 
+/** `bandleaderhq` is the hub's id from before it was called Band Maverick Pro (2026-12-28). Ids never follow a rename. */
 export type FamilyApp = 'bandleaderhq' | 'chord-sheet-maker-pro' | 'chord-sheet-maker' | 'tab-translator-pro';
 
 export const FAMILY_APPS: readonly FamilyApp[] = ['bandleaderhq', 'chord-sheet-maker-pro', 'chord-sheet-maker', 'tab-translator-pro'];
@@ -37,7 +38,7 @@ export const APP_PATHS: Readonly<Record<FamilyApp, string>> = {
 };
 
 export const APP_NAMES: Readonly<Record<FamilyApp, string>> = {
-  bandleaderhq: 'BandLeaderHQ',
+  bandleaderhq: 'Band Maverick Pro',
   'chord-sheet-maker-pro': 'Chord Sheet Maker Pro',
   'chord-sheet-maker': 'Chord Sheet Maker',
   'tab-translator-pro': 'Tab Translator Pro',
@@ -59,7 +60,7 @@ export const CHANNELS: Readonly<Record<ChannelId, ChannelSpec>> = {
   decode: { key: 'ttp:decode:v1', app: 'tab-translator-pro', param: 'decode' },
   lyrics: { key: 'csm:lyrics:v1', app: 'chord-sheet-maker-pro', param: 'lyrics' },
   edit: { key: 'csm:edit:v1', app: 'chord-sheet-maker', param: 'edit' },
-  /** Reserved for Phase 2 (apps → hub). Readers exist; no receiver ships yet. */
+  /** Work coming back to the hub. Not kept in localStorage: it travels in the shared inbox (familyInbox.ts). */
   hubInbox: { key: 'blhq:inbox:v1', app: 'bandleaderhq', param: 'hub' },
 };
 
@@ -71,13 +72,15 @@ export function channelUrl(channel: ChannelId, origin: string = FAMILY_ORIGIN): 
 
 /**
  * The most JSON characters one envelope may take. WebKit gives the WHOLE origin ~5 M characters of
- * localStorage, and BandLeaderHQ keeps its library in the same space, so a sender must stay well under it.
+ * localStorage, and Band Maverick Pro keeps its library in the same space, so a sender must stay well under it.
  */
 export const MAX_ENVELOPE_CHARS = 4_500_000;
 /** Parts read from `parts[]` (more are ignored, as the Pro receiver does). */
 export const MAX_PARTS = 16;
 /** Artifacts read from a hub-inbox envelope. */
 export const MAX_ARTIFACTS = 16;
+/** The largest single file a Band Maverick Pro song can hold. */
+export const MAX_FILE_BYTES = 15 * 1024 * 1024;
 
 const MAX_ID = 128;
 const MAX_TITLE = 300;
@@ -93,7 +96,7 @@ const fail = <T>(reason: string): ReadResult<T> => ({ ok: false, reason });
 // ─── Song identity: the hub reference ────────────────────────────────────────
 
 /**
- * Names the BandLeaderHQ song a piece of work belongs to. Any envelope may carry it as `hub`; every app
+ * Names the Band Maverick Pro song a piece of work belongs to. Any envelope may carry it as `hub`; every app
  * that sends work on copies it through unchanged, so a chart can find its way back to the same song.
  */
 export interface HubRef {
@@ -183,12 +186,12 @@ export interface EditEnvelope extends EnvelopeBase {
 
 export type HubArtifactKind = 'chart' | 'score' | 'tab' | 'lyrics' | 'audio';
 export type HubArtifactFormat =
-  | 'csmpn' | 'chordpro' | 'musicxml' | 'gp' | 'alphatex' | 'pdf' | 'text' | 'midi' | 'wav' | 'mp3';
+  | 'csmpn' | 'chordpro' | 'musicxml' | 'gp' | 'alphatex' | 'pdf' | 'svg' | 'text' | 'midi' | 'wav' | 'mp3';
 
 export const HUB_ARTIFACT_KINDS: readonly HubArtifactKind[] = ['chart', 'score', 'tab', 'lyrics', 'audio'];
 export const HUB_ARTIFACT_FORMATS: readonly HubArtifactFormat[] =
-  ['csmpn', 'chordpro', 'musicxml', 'gp', 'alphatex', 'pdf', 'text', 'midi', 'wav', 'mp3'];
-const TEXT_FORMATS: ReadonlySet<HubArtifactFormat> = new Set(['csmpn', 'chordpro', 'musicxml', 'alphatex', 'text']);
+  ['csmpn', 'chordpro', 'musicxml', 'gp', 'alphatex', 'pdf', 'svg', 'text', 'midi', 'wav', 'mp3'];
+const TEXT_FORMATS: ReadonlySet<HubArtifactFormat> = new Set(['csmpn', 'chordpro', 'musicxml', 'alphatex', 'svg', 'text']);
 
 export interface HubArtifact {
   kind: HubArtifactKind;
@@ -197,8 +200,10 @@ export interface HubArtifact {
   name: string;
   /** Text formats carry the text inline. */
   text?: string;
-  /** Binary formats carry base64 inline (Phase 2 moves large bytes to a shared IndexedDB inbox). */
+  /** Binary formats may carry base64 inline. */
   b64?: string;
+  /** Or the id of the file kept beside the envelope in the shared inbox (familyInbox.ts). Inline content wins. */
+  file?: string;
   role?: string;
 }
 
@@ -210,7 +215,7 @@ export interface HubSongMeta {
   timeSig?: string;
 }
 
-/** `blhq:inbox:v1` → BandLeaderHQ. Work coming back to the hub (Phase 2). */
+/** `blhq:inbox:v1` → Band Maverick Pro. Work coming back to the hub, through the shared inbox (familyInbox.ts). */
 export interface HubInboxEnvelope extends EnvelopeBase {
   song: HubSongMeta;
   artifacts: HubArtifact[];
@@ -356,14 +361,12 @@ function readArtifact(a: unknown): HubArtifact | null {
   const name = optString(a.name, MAX_TITLE);
   if (!kind || !format || !name) return null;
   const art: HubArtifact = { kind, format, name };
-  if (TEXT_FORMATS.has(format)) {
-    if (typeof a.text !== 'string' || !a.text.trim()) return null;
-    art.text = a.text;
-  } else {
-    const b64 = typeof a.b64 === 'string' ? stripB64(a.b64) : '';
-    if (!b64 || !isBase64(b64)) return null;
-    art.b64 = b64;
-  }
+  const b64 = typeof a.b64 === 'string' ? stripB64(a.b64) : '';
+  const file = cleanId(a.file);
+  if (TEXT_FORMATS.has(format) && typeof a.text === 'string' && a.text.trim()) art.text = a.text;
+  else if (!TEXT_FORMATS.has(format) && b64 && isBase64(b64)) art.b64 = b64;
+  else if (file) art.file = file;
+  else return null;
   const role = optString(a.role, MAX_ID);
   if (role) art.role = role;
   return art;

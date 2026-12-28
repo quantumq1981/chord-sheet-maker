@@ -2,21 +2,16 @@
 // Contract: docs/HANDOFF-CONTRACT.md ("Optional intent: scan"). Pure helpers first (tested in Node); the two
 // browser functions at the bottom (shrinking a photo on a canvas, writing storage) are the only glue.
 
-export const SCAN_HANDOFF_KEY = 'ttp:decode:v1';
-export const SCAN_HANDOFF_PATH = '/Tab-Translator-Pro/?import=decode';
-/** Base64 characters the envelope may carry (~3.3 MB of file): Safari's localStorage holds ~5 M characters. */
-export const SCAN_HANDOFF_MAX_B64 = 4_500_000;
+import { base64Length, buildDecodeEnvelope, bytesToBase64, channelUrl, CHANNELS, MAX_ENVELOPE_CHARS, type DecodeEnvelope } from '../family/familyContract';
+
+export const SCAN_HANDOFF_KEY = CHANNELS.decode.key;
+export const SCAN_HANDOFF_PATH = channelUrl('decode', '');
+/** Base64 characters a page may take: the envelope's budget, less room for its other fields. */
+export const SCAN_HANDOFF_MAX_B64 = MAX_ENVELOPE_CHARS - 1000;
+export { bytesToBase64 };
+export const b64Length = base64Length;
 
 export type PageKind = 'pdf' | 'png' | 'jpeg' | 'webp' | 'gif' | 'heic' | 'bmp' | 'tiff';
-
-export interface ScanEnvelope {
-  v: 1;
-  source: 'chord-sheet-maker';
-  createdAt: string;
-  filename: string;
-  b64: string;
-  intent: 'scan';
-}
 
 /** What kind of page a file is, from its bytes (never its name). Null = not a page Scan can read. */
 export function pageKind(bytes: Uint8Array): PageKind | null {
@@ -33,18 +28,9 @@ export function pageKind(bytes: Uint8Array): PageKind | null {
   return null;
 }
 
-export function bytesToBase64(bytes: Uint8Array): string {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 0x8000)));
-  return btoa(bin);
-}
-
-/** Base64 length of n bytes. */
-export const b64Length = (n: number) => Math.ceil(n / 3) * 4;
-
 /** The envelope for a page, or a sentence saying why it can't be sent. */
 export function buildScanEnvelope(bytes: Uint8Array, filename: string, now: Date = new Date()):
-  { ok: true; envelope: ScanEnvelope } | { ok: false; error: string } {
+  { ok: true; envelope: DecodeEnvelope } | { ok: false; error: string } {
   const kind = pageKind(bytes);
   if (!kind) return { ok: false, error: `${filename || 'That file'} isn't a PDF or a picture, so Scan can't read it.` };
   if (b64Length(bytes.length) > SCAN_HANDOFF_MAX_B64) {
@@ -52,7 +38,8 @@ export function buildScanEnvelope(bytes: Uint8Array, filename: string, now: Date
       ? 'That PDF is too large to hand over (about 3 MB at most). Open it in Tab Translator Pro → Scan directly.'
       : 'That picture is still too large to hand over. Open it in Tab Translator Pro → Scan directly.' };
   }
-  return { ok: true, envelope: { v: 1, source: 'chord-sheet-maker', createdAt: now.toISOString(), filename: filename || 'page', b64: bytesToBase64(bytes), intent: 'scan' } };
+  const r = buildDecodeEnvelope({ filename: filename || 'page', bytes, intent: 'scan' }, { source: 'chord-sheet-maker', now });
+  return r.ok ? { ok: true, envelope: r.value } : { ok: false, error: r.reason };
 }
 
 /** Longest edge for a photo that must shrink to fit: the chord reader is tested on pages far below this. */

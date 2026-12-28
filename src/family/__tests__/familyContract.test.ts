@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error — plain .mjs build script, no types
-import { buildFamilyContract } from '../../../scripts/build-family-contract.mjs';
+import { buildFamilyContract, buildFamilyInbox } from '../../../scripts/build-family-contract.mjs';
 import * as FC from '../familyContract';
 import { EDIT_HANDOFF_KEY, parseEditEnvelope } from '../../shell/editHandoff';
 import { SCAN_HANDOFF_KEY, SCAN_HANDOFF_PATH, buildScanEnvelope } from '../../shell/scanHandoff';
@@ -246,5 +246,28 @@ describe('generated vendor copy', () => {
     const sender = { source: 'bandleaderhq', now: NOW, hub: HUB };
     expect(js.buildDecodeEnvelope({ filename: 'a', bytes: new Uint8Array([1, 2]) }, sender))
       .toEqual(FC.buildDecodeEnvelope({ filename: 'a', bytes: new Uint8Array([1, 2]) }, sender));
+  });
+});
+
+describe('generated vendor copy of the inbox', () => {
+  const read = (...p: string[]) => readFileSync(join(__dirname, '..', ...p), 'utf8');
+  const contractJs = read('vendor', 'family-contract.js');
+  const inboxJs = read('vendor', 'family-inbox.js');
+  it('is fresh (run node scripts/build-family-contract.mjs)', () => {
+    expect(inboxJs).toBe(buildFamilyInbox(read('familyInbox.ts'), read('familyContract.ts')));
+  });
+  it('works as two plain scripts, one after the other', async () => {
+    const win: Record<string, unknown> = {};
+    for (const js of [contractJs, inboxJs]) new Function('module', 'self', js)(undefined, win);
+    const FI = win.FamilyInbox as typeof import('../familyInbox');
+    const backend = FI.memoryInboxBackend();
+    const sent = await FI.sendToHub({ song: { title: 'T' }, artifacts: [{ kind: 'chart', format: 'csmpn', name: 'T.csmpn', text: '| C |' }] },
+      { source: 'tab-translator-pro', hub: HUB }, { backend, talk: null, origin: 'https://x.test', now: () => NOW });
+    expect(sent).toMatchObject({ ok: true, url: 'https://x.test/Setlist-Generator-v3.0.1-bandmgtpro/?import=hub' });
+    const { items } = await FI.readInbox(backend, NOW);
+    expect(items[0].envelope).toMatchObject({ source: 'tab-translator-pro', hub: HUB, song: { title: 'T' } });
+  });
+  it('can sit inside a page’s own <script> (no "<!--", no "</script")', () => {
+    expect(/<!--|<\/script/i.test(contractJs + inboxJs)).toBe(false);
   });
 });

@@ -99,7 +99,8 @@ describe('the seed', () => {
   });
   test('refusals: not a score file, damaged base64, unreadable tab', async () => {
     await expect(editSeed(parse(env({ b64: b64(new TextEncoder().encode('{title: Song}\n[C]Hello')), filename: 'song.cho' })))).rejects.toThrow(/can't be edited as tab/);
-    await expect(editSeed(parse(env({ b64: '%%%' })))).rejects.toThrow(/damaged/);
+    expect(parseEditEnvelope(env({ b64: '%%%' }))).toMatchObject({ ok: false, error: expect.stringMatching(/damaged/) });
+    await expect(editSeed({ v: 1, b64: '%%%' })).rejects.toThrow(/damaged/);
     await expect(editSeed(parse(env({ alphatex: '\\track "x" \\staff {tabs} 3.2.{{{' })))).rejects.toThrow(/could not be read/);
   });
 });
