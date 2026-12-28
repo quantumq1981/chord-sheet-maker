@@ -4,6 +4,7 @@
 // nothing is lost between visits (Guitar Pro bytes would reduce bend curves). Only Write
 // work joins the Library; opened files never do. Pure: no storage, no DOM (store.ts saves).
 
+import type { HubRef } from '../family/familyContract';
 import type { Cursor, EditScore } from '../write/model';
 import { isSavedWrite } from '../write/view';
 
@@ -14,6 +15,8 @@ export interface SongRecord {
   cursor: Cursor;
   createdAt: string;
   updatedAt: string;
+  /** The Band Maverick Pro song it was opened from, so Save to Band Maverick Pro still knows it later. Read with `readHubRef`. */
+  hub?: HubRef;
 }
 
 export interface Setlist {

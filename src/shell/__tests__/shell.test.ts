@@ -28,7 +28,7 @@ describe('places', () => {
 describe('share sheet', () => {
   it('orders a MusicXML score as the family does', () => {
     expect(ids(caps({ mode: 'notation', hasXml: true, hasChordText: true }))).toEqual([
-      ['main', ['pro']],
+      ['main', ['pro', 'hub']],
       ['quick', ['print', 'pdf', 'image', 'copy', 'link', 'stage']],
       ['notation', ['gp', 'midi', 'musicxml', 'alphatex']],
       ['text', ['chordpro']],
@@ -38,17 +38,18 @@ describe('share sheet', () => {
   it('offers Guitar Pro files MIDI and .gp but not MusicXML', () => {
     const g = ids(caps({ mode: 'alphatab', hasGp: true, hasChordText: true }));
     expect(g.find(([id]) => id === 'notation')?.[1]).toEqual(['gp', 'midi', 'alphatex']);
-    expect(g[0]).toEqual(['main', ['pro']]);
+    expect(g[0]).toEqual(['main', ['pro', 'hub']]);
   });
   it('drops Pro and text rows for a Guitar Pro file with no chords', () => {
     const g = ids(caps({ mode: 'alphatab', hasGp: true, hasChordText: false }));
-    expect(g.map(([id]) => id)).toEqual(['quick', 'notation', 'advanced']);
+    expect(g.map(([id]) => id)).toEqual(['main', 'quick', 'notation', 'advanced']);
+    expect(g[0]).toEqual(['main', ['hub']]);
     expect(g.flatMap(([, rows]) => rows)).not.toContain('copy');
   });
   it('gives a text chart no drawing or notation rows', () => {
     const g = ids(caps({ mode: 'chord-chart', hasChart: true, hasChordText: true }));
     expect(g).toEqual([
-      ['main', ['pro']],
+      ['main', ['pro', 'hub']],
       ['quick', ['print', 'pdf', 'copy', 'stage']],
       ['text', ['chordpro']],
       ['advanced', ['csmpn']],
@@ -66,6 +67,12 @@ describe('share sheet', () => {
       ['quick', ['print', 'pdf', 'image']],
       ['advanced', ['svg']],
     ]);
+  });
+  it('says where Save to Band Maverick Pro puts it, and that a transposed Guitar Pro view is not saved', () => {
+    const hint = (o: Parameters<typeof caps>[0]) => buildShareGroups(caps(o)).flatMap((g) => g.rows).find((r) => r.id === 'hub')?.hint;
+    expect(hint({ hasXml: true })).toMatch(/a song in your band/);
+    expect(hint({ hasXml: true, hubSong: true })).toMatch(/the song it came from/);
+    expect(hint({ mode: 'alphatab', hasGp: true, viewTransposed: true })).toMatch(/written key/);
   });
   it('is empty with nothing loaded', () => {
     expect(buildShareGroups(caps({}))).toEqual([]);

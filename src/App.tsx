@@ -89,13 +89,15 @@ import { midiImportSummary, midiToEditScore, planMidi, type MidiPartChoice, type
 import MidiImportSheet from './write/MidiImportSheet';
 import AudioImportSheet, { type AudioPick } from './write/AudioImportSheet';
 import { audioSummary, type AudioReadResult } from './audio/notesFromAudio';
-import { buildChartEnvelope, buildDecodeEnvelope, channelUrl, CHANNELS } from './family/familyContract';
+import { buildChartEnvelope, buildDecodeEnvelope, channelUrl, CHANNELS, readHubRef, type HubRef, type HubSongMeta } from './family/familyContract';
+import { sendToHub } from './family/familyInbox';
+import { hubArtifact, songFromChart, songFromScore, type HubSource } from './shell/hubSave';
 import { pageKind, sendPageToScan } from './shell/scanHandoff';
 import { EDIT_HANDOFF_KEY, EDIT_HANDOFF_PARAM, parseEditEnvelope, senderName } from './shell/editHandoff';
 import type { Cursor, EditScore } from './write/model';
 import LibraryPlace from './library/LibraryPlace';
 import { createLibraryStore, idbBackend, migrateWriteSlot, syncWriteSlot } from './library/store';
-import { setlistSongs } from './library/model';
+import { newId, setlistSongs } from './library/model';
 import { loadSaved } from './write/view';
 import { buildShareGroups, type ShareRowId } from './shell/shareModel';
 import { settingsGroupsFor } from './shell/settingsModel';
@@ -690,10 +692,28 @@ export default function App() {
   useEffect(() => {
     try { syncWriteSlot(localStorage, libraryState.songs); } catch { /* no storage: nothing to sync */ }
   }, [libraryState.songs]);
+  // ── Which Band Maverick Pro song the open work came from (Phase H) ──
+  // It arrives with a hand-off and stays with the piece of work, never with a file name: Chart has it for the file it
+  // shows, a Library song keeps it. Whoever loads a file that belongs to a song sets nextHubRef first; loadFile takes it
+  // once, so any other file opened starts without one.
+  const [chartHub, setChartHub] = useState<HubRef | null>(null);
+  const nextHubRef = useRef<HubRef | null>(null);
+  const workHubs = useRef(new Map<string, HubRef>()); // new Write work not in the Library yet
+  /** A new piece of Write work that came from `hub`: its id, for the seed. */
+  const seedSong = useCallback((hub: HubRef | null | undefined): { songId?: string } => {
+    if (!hub) return {};
+    const songId = newId('s');
+    workHubs.current.set(songId, hub);
+    return { songId };
+  }, []);
+  const hubOfSong = useCallback(
+    (id: string): HubRef | null => workHubs.current.get(id) ?? readHubRef(library.snapshot().songs.find((x) => x.id === id)?.hub),
+    [library],
+  );
   const onWriteWork = useCallback((id: string, score: EditScore | null, cursor?: Cursor) => {
     if (!score || !cursor) { setOpenSongId(null); return; }
     setOpenSongId(id);
-    void library.saveWork(id, score, cursor);
+    void library.saveWork(id, score, cursor, workHubs.current.get(id));
   }, [library]);
   const [playSet, setPlaySet] = useState<{ setlistId: string; index: number } | null>(null);
   // The file name Play set loaded last: any other file opened ends the set.
@@ -863,6 +883,7 @@ export default function App() {
 
     didAutoFitRef.current = false;
     setLoadedFilename(`omr-${jobId}.${loadedFromMxl ? 'mxl' : 'musicxml'}`);
+    setChartHub(null);
     setPristineXmlText(parsedXmlText);
     setIsMxl(loadedFromMxl);
     setRenderError('');
@@ -931,6 +952,7 @@ export default function App() {
   const clearAll = useCallback(() => {
     setAppMode('empty');
     setLoadedFilename('');
+    setChartHub(null);
     setRenderError('');
     setExportFeedback(null);
     // Notation
@@ -994,6 +1016,8 @@ export default function App() {
 
   const loadFile = useCallback(async (file: File) => {
     setScanOffer(null);
+    const hub = nextHubRef.current;
+    nextHubRef.current = null;
     try {
       const arrayBuffer = await file.arrayBuffer();
       const bytes = new Uint8Array(arrayBuffer);
@@ -1018,6 +1042,7 @@ export default function App() {
           await extractMusicXmlTextFromFile(file);
         didAutoFitRef.current = false;
         setLoadedFilename(filename);
+        setChartHub(hub);
         setPristineXmlText(xmlText);
         setIsMxl(loadedFromMxl);
         setRenderError('');
@@ -1037,6 +1062,7 @@ export default function App() {
       } else if (isGuitarProFormat(detected)) {
         // ── Guitar Pro path ──
         setLoadedFilename(file.name);
+        setChartHub(hub);
         setGpFileBuffer(arrayBuffer);
         setGpVersion(detected.version);
         setGpTracks([]);          // populated by onScoreLoaded after AlphaTab parses
@@ -1067,6 +1093,7 @@ export default function App() {
         const tuningNotes = ptbTuningToNoteNames(tuningMidi);
 
         setLoadedFilename(file.name);
+        setChartHub(hub);
         setTabScoreData(score);
         setTabTuning(tuningNotes);
         setTabTuningPreset('Custom');
@@ -1115,6 +1142,7 @@ export default function App() {
         };
 
         setLoadedFilename(file.name);
+        setChartHub(hub);
         setChartDocument(doc);
         setChartSourceText(text);
         setDetectedFormatLabel(formatLabels[detected.format] ?? detected.format);
@@ -1172,6 +1200,7 @@ export default function App() {
         };
 
         setLoadedFilename(file.name);
+        setChartHub(hub);
         setChartDocument(pdfDoc);
         setChartSourceText(trimmed);
         setDetectedFormatLabel(pdfFormatLabels[redetected.format] ?? 'PDF → Chord Chart');
@@ -1296,6 +1325,7 @@ export default function App() {
         const parsedXmlText = loadMusicXmlFromString(response.musicxml ?? '');
         didAutoFitRef.current = false;
         setLoadedFilename(`omr-sync-${getBaseFilename(omrFile.name)}.musicxml`);
+        setChartHub(null);
         setPristineXmlText(parsedXmlText);
         setOmrInlineMusicXml(parsedXmlText);
         setIsMxl(false);
@@ -1817,7 +1847,7 @@ else{window.addEventListener('load',go,{once:true});}
         return;
       }
 
-      const built = buildChartEnvelope({ title, transposeSemitones, enharmonic: transposeEnharmonic, formats }, { source: 'chord-sheet-maker' });
+      const built = buildChartEnvelope({ title, transposeSemitones, enharmonic: transposeEnharmonic, formats }, { source: 'chord-sheet-maker', hub: chartHub ?? undefined });
       if (!built.ok) { showExportError(built.reason); return; }
       localStorage.setItem(CHANNELS.chart.key, built.json);
 
@@ -1828,7 +1858,7 @@ else{window.addEventListener('load',go,{once:true});}
     } catch (error) {
       showExportError(`Open in Pro failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [appMode, chartDocument, loadedXmlText, gpFileBuffer, gpChordProText, loadedFilename, transposeSemitones, transposeEnharmonic, chordProUi, showExportError, showExportSuccess]);
+  }, [appMode, chartDocument, loadedXmlText, gpFileBuffer, gpChordProText, loadedFilename, transposeSemitones, transposeEnharmonic, chordProUi, chartHub, showExportError, showExportSuccess]);
 
   // ── Link a recording in Tab Translator Pro (reverse handoff `ttp:decode:v1`, intent "link") ──
   // Sends the score file itself (the Guitar Pro bytes, or the untransposed MusicXML) to Tab Translator
@@ -1845,7 +1875,7 @@ else{window.addEventListener('load',go,{once:true});}
         if (isMxl || !/\.(musicxml|xml)$/i.test(filename)) filename = filename.replace(/\.[^.]+$/, '') + '.musicxml';
       }
       if (!bytes) { showExportError('Load a MusicXML or Guitar Pro score first.'); return; }
-      const built = buildDecodeEnvelope({ filename, bytes, intent: 'link' }, { source: 'chord-sheet-maker' });
+      const built = buildDecodeEnvelope({ filename, bytes, intent: 'link' }, { source: 'chord-sheet-maker', hub: chartHub ?? undefined });
       if (!built.ok) { showExportError(built.reason); return; }
       localStorage.setItem(CHANNELS.decode.key, built.json);
       showExportSuccess('Sent to Tab Translator Pro — add the recording there…');
@@ -1853,7 +1883,7 @@ else{window.addEventListener('load',go,{once:true});}
     } catch (error) {
       showExportError(`Link a recording failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [gpFileBuffer, pristineXmlText, isMxl, loadedFilename, showExportError, showExportSuccess]);
+  }, [gpFileBuffer, pristineXmlText, isMxl, loadedFilename, chartHub, showExportError, showExportSuccess]);
 
   const copyChordPro = useCallback(async (text: string) => {
     if (!text) { showExportError('Nothing to copy.'); return; }
@@ -2079,8 +2109,8 @@ else{window.addEventListener('load',go,{once:true});}
   const hasChordText = hasChart || hasXml || (hasGp && Boolean(gpChordProText));
   const hasTab = appMode === 'tablature' && Boolean(tabScoreData?.measures.length);
   const shareGroups = useMemo(
-    () => (chartMode ? buildShareGroups({ mode: chartMode, hasXml, hasGp, hasChart, hasChordText, hasTab }) : []),
-    [chartMode, hasXml, hasGp, hasChart, hasChordText, hasTab],
+    () => (chartMode ? buildShareGroups({ mode: chartMode, hasXml, hasGp, hasChart, hasChordText, hasTab, hubSong: Boolean(chartHub), viewTransposed: transposeSemitones !== 0 }) : []),
+    [chartMode, hasXml, hasGp, hasChart, hasChordText, hasTab, chartHub, transposeSemitones],
   );
   const settingsGroups = useMemo(
     () => (chartMode ? settingsGroupsFor(chartMode, hasChordText) : []),
@@ -2138,33 +2168,35 @@ else{window.addEventListener('load',go,{once:true});}
         return;
       }
       if (!r.score.title || r.score.title === 'Untitled') r.score.title = getBaseFilename(loadedFilename) || 'Untitled';
-      setWriteSeed({ score: r.score, note: droppedSummary(r.dropped) || `Editing ${r.score.title}.`, nonce: Date.now() });
+      setWriteSeed({ score: r.score, note: droppedSummary(r.dropped) || `Editing ${r.score.title}.`, nonce: Date.now(), ...seedSong(chartHub) });
       setPlaceChoice('write');
     } catch (e) {
       showExportError(e instanceof Error ? e.message : String(e));
     }
-  }, [scoreForExport, showExportError, loadedFilename]);
-  const writeDone = useCallback(async (score: EditScore) => {
+  }, [scoreForExport, showExportError, loadedFilename, seedSong, chartHub]);
+  const writeDone = useCallback(async (score: EditScore, songId: string) => {
     try {
       const stem = (score.title || 'Untitled').replace(/[^\w\- ]+/g, '').trim() || 'Untitled';
       const bytes = (await loadScoreIo()).editToGpBytes(score);
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
+      nextHubRef.current = hubOfSong(songId);
       await loadFile(new File([copy.buffer], `${stem}.gp`, { type: 'application/octet-stream' }));
       setPlaceChoice('chart');
     } catch (e) {
       showExportError(e instanceof Error ? e.message : String(e));
     }
-  }, [loadFile, showExportError]);
+  }, [loadFile, showExportError, hubOfSong]);
 
   /** A score shown in Chart: Guitar Pro bytes made from the editor's model, loaded like any .gp. */
-  const showInChart = useCallback(async (score: EditScore) => {
+  const showInChart = useCallback(async (score: EditScore, songId: string) => {
     const bytes = (await loadScoreIo()).editToGpBytes(score);
     const copy = new Uint8Array(bytes.byteLength);
     copy.set(bytes);
+    nextHubRef.current = hubOfSong(songId);
     await loadFile(new File([copy.buffer], chartFileName(score), { type: 'application/octet-stream' }));
     setPlaceChoice('chart');
-  }, [loadFile]);
+  }, [loadFile, hubOfSong]);
   const openSongInWrite = useCallback((songId: string) => {
     const song = library.snapshot().songs.find((x) => x.id === songId);
     if (!song) return;
@@ -2174,7 +2206,7 @@ else{window.addEventListener('load',go,{once:true});}
   const openSongInChart = useCallback(async (songId: string) => {
     const song = library.snapshot().songs.find((x) => x.id === songId);
     if (!song) return;
-    try { await showInChart(song.score); } catch (e) { showExportError(e instanceof Error ? e.message : String(e)); }
+    try { await showInChart(song.score, song.id); } catch (e) { showExportError(e instanceof Error ? e.message : String(e)); }
   }, [library, showInChart, showExportError]);
   /** Play set: song `index` of the setlist in Chart (songs deleted since are skipped). */
   const playSetAt = useCallback(async (setlistId: string, index: number) => {
@@ -2185,7 +2217,7 @@ else{window.addEventListener('load',go,{once:true});}
     const i = Math.max(0, Math.min(index, songs.length - 1));
     setFileRef.current = chartFileName(songs[i].score);
     try {
-      await showInChart(songs[i].score);
+      await showInChart(songs[i].score, songs[i].id);
       setPlaySet({ setlistId, index: i });
     } catch (e) {
       showExportError(e instanceof Error ? e.message : String(e));
@@ -2249,21 +2281,23 @@ else{window.addEventListener('load',go,{once:true});}
         copy.set(seed.chartFile.bytes);
         // Before loadFile, so the load's "show it in Chart" effect sends it where asked.
         placeAfterLoadRef.current = parsed.env.open === 'chart' ? 'chart' : 'write';
+        nextHubRef.current = parsed.env.hub ?? null;
         await loadFile(new File([copy.buffer], seed.chartFile.name, { type: 'application/octet-stream' }));
         const note = `From ${from}: ${seed.note}`;
         if (parsed.env.open === 'chart') {
           setPlaceChoice('chart');
           setExportFeedback({ type: 'success', message: note });
         } else {
-          setWriteSeed({ score: seed.score, note, nonce: Date.now() });
+          setWriteSeed({ score: seed.score, note, nonce: Date.now(), ...seedSong(parsed.env.hub) });
           setPlaceChoice('write');
         }
       } catch (e) {
         placeAfterLoadRef.current = null;
+        nextHubRef.current = null;
         showExportError(`Couldn't open what ${from} sent: ${e instanceof Error ? e.message : String(e)}`);
       }
     })();
-  }, [loadFile, showExportError]);
+  }, [loadFile, showExportError, seedSong]);
 
   // Fetch what the rows need while the sheet is being read, so a row still saves on its own tap
   // (iOS ties a download to the tap). A failure here is silent: the row says it when tapped.
@@ -2282,11 +2316,35 @@ else{window.addEventListener('load',go,{once:true});}
     showExportSuccess(done);
   }, [showExportSuccess]);
 
+  // ── Save to Band Maverick Pro (blhq:inbox:v1): what is open goes to the family's shared inbox ──
+  // If a Band Maverick Pro tab is open the work appears there; otherwise this tab goes there, and it asks which song.
+  const saveToHub = useCallback(async () => {
+    const stem = getBaseFilename(loadedFilename);
+    let song: HubSongMeta;
+    let source: HubSource;
+    if (appMode === 'chord-chart' && chartDocument) {
+      song = songFromChart(chartDocument, stem, transposeKeyDisplay);
+      source = { kind: 'chart', chordpro: (await buildChordTexts()).chordpro };
+    } else {
+      const score = await scoreForExport();
+      const fromXml = !gpFileBuffer && Boolean(loadedXmlText);
+      song = songFromScore(score, stem, fromXml ? parseTempoFromMusicXml(loadedXmlText) ?? null : undefined);
+      source = fromXml ? { kind: 'musicxml', xml: loadedXmlText } : { kind: 'gp', bytes: (await loadScoreIo()).scoreToGpBytes(score) };
+    }
+    const file = hubArtifact(source, song.title);
+    const sent = file.ok ? await sendToHub({ song, artifacts: [file.artifact] }, { source: 'chord-sheet-maker', hub: chartHub ?? undefined }) : file;
+    if (!sent.ok) showExportError(sent.reason);
+    else if (sent.hubOpen) showExportSuccess('Saved. Switch to your Band Maverick Pro tab to add it to the song.');
+    else window.location.assign(sent.url);
+  }, [appMode, chartDocument, loadedFilename, loadedXmlText, gpFileBuffer, transposeKeyDisplay, buildChordTexts, scoreForExport,
+      chartHub, showExportError, showExportSuccess]);
+
   const runShare = useCallback(async (id: ShareRowId) => {
     setShareOpen(false);
     try {
       switch (id) {
         case 'pro': await openInPro(); return;
+        case 'hub': await saveToHub(); return;
         case 'link': linkInTabTranslator(); return;
         case 'stage': await openStageMode(); return;
         case 'print':
@@ -2349,7 +2407,7 @@ else{window.addEventListener('load',go,{once:true});}
     } catch (error) {
       showExportError(`Share failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [appMode, openInPro, linkInTabTranslator, openStageMode, printChordChart, printScore, printAlphaTab, exportTabPdf,
+  }, [appMode, openInPro, saveToHub, linkInTabTranslator, openStageMode, printChordChart, printScore, printAlphaTab, exportTabPdf,
       exportChordChartPdf, exportPdf, exportAlphaTabPdf, exportPng, exportAlphaTabPng, exportTabPng, exportSvg,
       exportAlphaTabSvg, exportTabSvg, exportVectorPdf, downloadDiagnostics, downloadXml, scoreForExport, downloadBytes,
       baseName, buildChordTexts, copyChordPro, loadedFilename, showExportError, showExportSuccess]);
@@ -2758,7 +2816,7 @@ else{window.addEventListener('load',go,{once:true});}
               seed={writeSeed}
               canEditChart={canEditScore}
               onEditChart={() => void editChart()}
-              onDone={(score) => void writeDone(score)}
+              onDone={(score, id) => void writeDone(score, id)}
               onSeedUsed={() => setWriteSeed(null)}
               onWork={onWriteWork}
             />

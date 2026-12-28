@@ -81,7 +81,8 @@ interface Props {
   seed: WriteSeed | null;
   canEditChart: boolean;
   onEditChart: () => void;
-  onDone: (score: EditScore) => void;
+  /** `id`: the Library song the work is. */
+  onDone: (score: EditScore, id: string) => void;
   /** The seed was taken in (so a remount doesn't open it again). */
   onSeedUsed?: () => void;
   /** The open work, shortly after each change (W4: the Library saves it as song `id`); score null = no work open. */
@@ -796,7 +797,7 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
               {canEditChart && <button type="button" className="btn-quiet" onClick={onEditChart}>Edit the open score</button>}
             </div>
           </details>
-          <button type="button" className="btn-primary" onClick={() => onDone(score)}>Done</button>
+          <button type="button" className="btn-primary" onClick={() => onDone(score, songIdRef.current)}>Done</button>
         </div>
       </header>
 

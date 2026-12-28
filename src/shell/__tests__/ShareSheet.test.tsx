@@ -14,6 +14,14 @@ describe('ShareSheet', () => {
     expect(container.querySelector('details.share-group--folded summary')?.textContent).toBe('Advanced');
   });
 
+  it('draws every row it is given, Save to Band Maverick Pro second', () => {
+    const { container } = render(<ShareSheet open title="Share" groups={groups} onClose={() => {}} onRow={() => {}} />);
+    const labels = Array.from(container.querySelectorAll('.share-row__label')).map((e) => e.textContent);
+    expect(labels).toEqual(groups.flatMap((g) => g.rows.map((r) => r.label)));
+    expect(labels[1]).toBe('Save to Band Maverick Pro');
+    expect(container.querySelectorAll('.share-main:not(.share-main--second)')).toHaveLength(1); // one main action
+  });
+
   it('reports the row that was tapped', () => {
     const onRow = vi.fn();
     render(<ShareSheet open title="Share" groups={groups} onClose={() => {}} onRow={onRow} />);
