@@ -1,17 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { jsPDF } from 'jspdf';
-import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
+import { lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import {
   convertMusicXmlToChordPro,
   extractMusicXmlTextFromFile,
   getDefaultConvertOptions,
   type ChordBracketStyle,
   type ChordProFormatMode,
-  type ConverterDiagnostics,
   type RepeatStrategy,
 } from './converters/musicXMLtochordpro';
 import { musicXMLToVexTabScore, getScoreNotePositions, type VexTabScore, type NotePositionMap } from './converters/musicXMLtoVexFlow';
-import AlphaTabRenderer from './renderers/AlphaTabRenderer';
 import AlphaTabControls from './components/AlphaTabControls';
 import FretboardPositionsPanel from './components/FretboardPositionsPanel';
 import type { AlphaTabUiSettings } from './types/alphatab';
@@ -40,8 +37,6 @@ import type { ChordChartDocument } from './models/ChordChartModel';
 import type { UnifiedSongModel } from './types/unifiedSongModel';
 import SongAnalyticsPanel from './components/SongAnalyticsPanel';
 import ChordChart, { transposeChord, type EnharmonicPreference } from './renderers/ChordChart';
-import StageModeModal from './stage/StageModeModal';
-import VexFlowTabRenderer from './renderers/VexFlowTabRenderer';
 import {
   extractRehearsalMarkTexts,
   repositionRehearsalMarksBetweenSystems,
@@ -58,7 +53,6 @@ import {
 } from './utils/svgRaster';
 import { useOsmd } from './hooks/useOsmd';
 import { useTranspose } from './hooks/useTranspose';
-import { canvasesToPdfBlob } from './services/exportService';
 import OmrImportPanel from './components/OmrImportPanel';
 import PracticeAudioPanel from './components/PracticeAudioPanel';
 import {
@@ -87,16 +81,16 @@ import PlacesNav from './shell/PlacesNav';
 import Sheet from './shell/Sheet';
 import ShareSheet from './shell/ShareSheet';
 import { currentPlace, type PlaceId } from './shell/places';
-import WritePlace, { type WriteSeed } from './write/WritePlace';
+import LazyView from './shell/LazyView';
+import { loadChartPdfTools, loadOnce, loadPdfTools, loadScoreIo } from './shell/lazyLibs';
+import type { WriteSeed } from './write/WritePlace';
 import { claimPlayback, releasePlayback } from './shell/audioSession';
-import { droppedSummary, fromAlphaTab } from './write/fromAlphaTab';
-import { editToGpBytes } from './write/toAlphaTex';
 import { midiImportSummary, midiToEditScore, planMidi, type MidiPartChoice, type MidiPlan } from './write/midiFile';
 import MidiImportSheet from './write/MidiImportSheet';
 import AudioImportSheet, { type AudioPick } from './write/AudioImportSheet';
 import { audioSummary, type AudioReadResult } from './audio/notesFromAudio';
 import { pageKind, sendPageToScan } from './shell/scanHandoff';
-import { EDIT_HANDOFF_KEY, EDIT_HANDOFF_PARAM, editSeed, parseEditEnvelope, senderName } from './shell/editHandoff';
+import { EDIT_HANDOFF_KEY, EDIT_HANDOFF_PARAM, parseEditEnvelope, senderName } from './shell/editHandoff';
 import type { Cursor, EditScore } from './write/model';
 import LibraryPlace from './library/LibraryPlace';
 import { createLibraryStore, idbBackend, migrateWriteSlot, syncWriteSlot } from './library/store';
@@ -104,13 +98,12 @@ import { setlistSongs } from './library/model';
 import { loadSaved } from './write/view';
 import { buildShareGroups, type ShareRowId } from './shell/shareModel';
 import { settingsGroupsFor } from './shell/settingsModel';
-import {
-  loadScoreFromBytes,
-  loadScoreFromMusicXml,
-  scoreToAlphaTex,
-  scoreToGpBytes,
-  scoreToMidiBytes,
-} from './services/scoreExport';
+
+// The views that bring a big library with them download when they are first opened.
+const AlphaTabRenderer = lazy(loadOnce(() => import('./renderers/AlphaTabRenderer'), 'the score view'));
+const VexFlowTabRenderer = lazy(loadOnce(() => import('./renderers/VexFlowTabRenderer'), 'the tab view'));
+const WritePlace = lazy(loadOnce(() => import('./write/WritePlace'), 'Write'));
+const StageModeModal = lazy(loadOnce(() => import('./stage/StageModeModal'), 'Stage Mode'));
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -637,11 +630,6 @@ export default function App() {
     barsPerLine: 4, mode: 'auto', chordBracketStyle: 'separate', repeatStrategy: 'none',
     enharmonicStyle: 'auto', jazzSymbols: false,
   });
-  const [, setChordProText] = useState('');
-  const [, setChordProWarnings] = useState<string[]>([]);
-  const [, setChordProDiagnostics] = useState<ConverterDiagnostics | null>(null);
-  const [, setCsmpnFakeBookText] = useState('');
-  const [, setCsmpnWarnings] = useState<string[]>([]);
 
   // ── Chord-chart mode state ──
   const [chartDocument, setChartDocument] = useState<ChordChartDocument | null>(null);
@@ -649,8 +637,6 @@ export default function App() {
   // transpose state + the debounced MusicXML transpose effect live in useTranspose
   // (called below, after pristineXmlText / setLoadedXmlText are available).
   const [detectedFormatLabel, setDetectedFormatLabel] = useState('');
-  const [, setChartChordProText] = useState('');
-  const [, setChartChordProWarnings] = useState<string[]>([]);
   const [chartTwoColumn, setChartTwoColumn] = useState(false);
   const [chartFontSize, setChartFontSize] = useState(100);
   /** Raw source text of the loaded chart — used by Stage Mode chord stripping. */
@@ -794,7 +780,10 @@ export default function App() {
     setZoom, adjustZoom, fitWidth,
     renderError, setRenderError,
     renderedPageCount, setRenderedPageCount,
-  } = useOsmd({ loadedXmlText, diagnostics, rehearsalTexts });
+  } = useOsmd({
+    loadedXmlText, diagnostics, rehearsalTexts,
+    visible: appMode === 'notation' && currentPlace(appMode, placeChoice) === 'chart',
+  });
 
   // ── Transpose state + debounced MusicXML transpose pipeline ──
   const {
@@ -951,11 +940,6 @@ export default function App() {
     setRenderedPageCount(0);
     setPdfBlobUrl(null);
     setPdfFilename('score.pdf');
-    setChordProText('');
-    setChordProWarnings([]);
-    setChordProDiagnostics(null);
-    setCsmpnFakeBookText('');
-    setCsmpnWarnings([]);
     xmlLoadedRef.current = '';
     if (containerRef.current) containerRef.current.innerHTML = '';
     // Chart
@@ -967,8 +951,6 @@ export default function App() {
     setTransposeSemitones(0);
     setTransposeWarnings([]);
     setDetectedFormatLabel('');
-    setChartChordProText('');
-    setChartChordProWarnings([]);
     // Tablature
     setTabScoreData(null);
     setTabRenderError('');
@@ -1039,18 +1021,11 @@ export default function App() {
         setIsMxl(loadedFromMxl);
         setRenderError('');
         setExportFeedback(null);
-        setChordProText('');
-        setChordProWarnings([]);
-        setChordProDiagnostics(null);
-        setCsmpnFakeBookText('');
-        setCsmpnWarnings([]);
         // Clear chord-chart state
         setChartDocument(null);
         setSongModel(null);
         setDetectedFormatLabel(detected.format === 'mxl' ? 'MXL' : 'MusicXML');
         setTransposeWarnings([]);
-        setChartChordProText('');
-        setChartChordProWarnings([]);
         setGpFileBuffer(null);
         setGpVersion('');
         setGpTracks([]);
@@ -1077,16 +1052,9 @@ export default function App() {
         setIsMxl(false);
         setRenderedPageCount(0);
         setPdfBlobUrl(null);
-        setChordProText('');
-        setChordProWarnings([]);
-        setChordProDiagnostics(null);
-        setCsmpnFakeBookText('');
-        setCsmpnWarnings([]);
         setChartDocument(null);
         setSongModel(null);
         setTransposeWarnings([]);
-        setChartChordProText('');
-        setChartChordProWarnings([]);
         setDetectedFormatLabel(`Guitar Pro ${detected.version}`);
         if (containerRef.current) containerRef.current.innerHTML = '';
         xmlLoadedRef.current = '';
@@ -1112,16 +1080,9 @@ export default function App() {
         setIsMxl(false);
         setRenderedPageCount(0);
         setPdfBlobUrl(null);
-        setChordProText('');
-        setChordProWarnings([]);
-        setChordProDiagnostics(null);
-        setCsmpnFakeBookText('');
-        setCsmpnWarnings([]);
         setChartDocument(null);
         setSongModel(null);
         setTransposeWarnings([]);
-        setChartChordProText('');
-        setChartChordProWarnings([]);
         setGpFileBuffer(null);
         setGpVersion('');
         setGpTracks([]);
@@ -1157,9 +1118,6 @@ export default function App() {
         setChartSourceText(text);
         setDetectedFormatLabel(formatLabels[detected.format] ?? detected.format);
         setTransposeWarnings([]);
-        const chartExport = serializeChordProFromDocument(doc, transposeSemitones, chordProUi, transposeEnharmonic);
-        setChartChordProText(chartExport.text);
-        setChartChordProWarnings(chartExport.warnings);
         setRenderError('');
         setExportFeedback(null);
         // Clear notation state
@@ -1168,11 +1126,6 @@ export default function App() {
         setIsMxl(false);
         setRenderedPageCount(0);
         setPdfBlobUrl(null);
-        setChordProText('');
-        setChordProWarnings([]);
-        setChordProDiagnostics(null);
-        setCsmpnFakeBookText('');
-        setCsmpnWarnings([]);
         if (containerRef.current) containerRef.current.innerHTML = '';
         xmlLoadedRef.current = '';
         setAppMode('chord-chart');
@@ -1222,9 +1175,6 @@ export default function App() {
         setChartSourceText(trimmed);
         setDetectedFormatLabel(pdfFormatLabels[redetected.format] ?? 'PDF → Chord Chart');
         setTransposeWarnings([]);
-        const pdfChartExport = serializeChordProFromDocument(pdfDoc, transposeSemitones, chordProUi, transposeEnharmonic);
-        setChartChordProText(pdfChartExport.text);
-        setChartChordProWarnings(pdfChartExport.warnings);
         setRenderError('');
         setExportFeedback(null);
         setLoadedXmlText('');
@@ -1232,11 +1182,6 @@ export default function App() {
         setIsMxl(false);
         setRenderedPageCount(0);
         setPdfBlobUrl(null);
-        setChordProText('');
-        setChordProWarnings([]);
-        setChordProDiagnostics(null);
-        setCsmpnFakeBookText('');
-        setCsmpnWarnings([]);
         setGpFileBuffer(null);
         setGpVersion('');
         setGpTracks([]);
@@ -1492,6 +1437,7 @@ export default function App() {
     try {
       const canvas = await svgToCanvas(svg, 1.5);
       // Tab is a single page, top-aligned within the printable area.
+      const { canvasesToPdfBlob } = await loadPdfTools();
       const blob = canvasesToPdfBlob([canvas], { unit, format, margin, valign: 'top' });
       const url = URL.createObjectURL(blob);
       setPdfBlobUrl(url);
@@ -1559,6 +1505,7 @@ export default function App() {
         ? (isLetter ? [11, 8.5] : [297, 210])
         : format;
       // PDF page assembly (fit + centre each page-canvas) lives in canvasesToPdfBlob.
+      const { canvasesToPdfBlob } = await loadPdfTools();
       const blob = canvasesToPdfBlob(pages, { unit, format: pageFormat, orientation, margin });
       const url = URL.createObjectURL(blob);
       setPdfBlobUrl(url);
@@ -1602,6 +1549,7 @@ export default function App() {
       const canvases = await Promise.all(
         pagesToExport.map((svg) => svgToCanvas(svg, 1.5)),
       );
+      const { canvasesToPdfBlob } = await loadPdfTools();
       const blob = canvasesToPdfBlob(canvases, { unit, format, margin });
       const url = URL.createObjectURL(blob);
       setPdfBlobUrl(url);
@@ -1961,12 +1909,9 @@ else{window.addEventListener('load',go,{once:true});}
   const loadGpAsChordChart = useCallback(() => {
     if (!gpChordProText) return;
     const doc = parseChordChart(gpChordProText, 'chordpro');
-    const chartExport = serializeChordProFromDocument(doc, transposeSemitones, chordProUi, transposeEnharmonic);
     setChartDocument(doc);
     setChartSourceText(gpChordProText);
     setDetectedFormatLabel('Guitar Pro (ChordPro)');
-    setChartChordProText(chartExport.text);
-    setChartChordProWarnings([...gpChordProWarnings, ...chartExport.warnings]);
     setLoadedXmlText('');
     setPristineXmlText('');
     setIsMxl(false);
@@ -1974,8 +1919,8 @@ else{window.addEventListener('load',go,{once:true});}
     setRenderError('');
     setExportFeedback(null);
     setAppMode('chord-chart');
-  }, [gpChordProText, gpChordProWarnings, transposeSemitones, chordProUi, transposeEnharmonic,
-      setChartDocument, setChartSourceText, setDetectedFormatLabel, setChartChordProText, setChartChordProWarnings,
+  }, [gpChordProText,
+      setChartDocument, setChartSourceText, setDetectedFormatLabel,
       setLoadedXmlText, setPristineXmlText, setIsMxl, setRenderedPageCount, setRenderError,
       setExportFeedback, setAppMode]);
 
@@ -1990,7 +1935,7 @@ else{window.addEventListener('load',go,{once:true});}
     const margin = isLetter ? 0.5 : 12;
 
     try {
-      const { default: html2canvas } = await import('html2canvas');
+      const { html2canvas, jsPDF } = await loadChartPdfTools();
       const canvas = await html2canvas(chartEl, {
         scale: 2,
         backgroundColor: '#ffffff',
@@ -2053,12 +1998,6 @@ else{window.addEventListener('load',go,{once:true});}
     if (!chartDocument) return { text: '', warnings: [] as string[] };
     return serializeChordProFromDocument(chartDocument, transposeSemitones, chordProUi, transposeEnharmonic);
   }, [chartDocument, transposeSemitones, chordProUi, transposeEnharmonic]);
-
-  useEffect(() => {
-    if (!chartDocument) return;
-    setChartChordProText(chartExportPreview.text);
-    setChartChordProWarnings(chartExportPreview.warnings);
-  }, [chartDocument, chartExportPreview]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -2189,19 +2128,20 @@ else{window.addEventListener('load',go,{once:true});}
       chordProUi, loadedFilename, transposeSemitones, transposeEnharmonic]);
 
   /** The AlphaTab Score for MIDI / Guitar Pro / AlphaTex: the one on screen, else parsed from the file. */
-  const scoreForExport = useCallback(() => {
+  const scoreForExport = useCallback(async () => {
     const live = appMode === 'alphatab' ? alphaTabApiRef.current?.score : null;
     if (live) return live;
-    if (gpFileBuffer) return loadScoreFromBytes(new Uint8Array(gpFileBuffer));
-    if (loadedXmlText) return loadScoreFromMusicXml(loadedXmlText);
+    if (gpFileBuffer) return (await loadScoreIo()).loadScoreFromBytes(new Uint8Array(gpFileBuffer));
+    if (loadedXmlText) return (await loadScoreIo()).loadScoreFromMusicXml(loadedXmlText);
     throw new Error('Load a MusicXML or Guitar Pro score first.');
   }, [appMode, gpFileBuffer, loadedXmlText]);
 
   // ─── Write (Phase W2a): Chart → Edit, and Done back to Chart ───
   const canEditScore = Boolean(gpFileBuffer) || (Boolean(loadedXmlText) && diagnostics?.isMusicXml !== false);
-  const editChart = useCallback(() => {
+  const editChart = useCallback(async () => {
     try {
-      const r = fromAlphaTab(scoreForExport());
+      const { droppedSummary, fromAlphaTab } = await loadScoreIo();
+      const r = fromAlphaTab(await scoreForExport());
       if (!r.score.tracks.length) {
         showExportError('This score has no guitar or bass track to edit as tab.');
         return;
@@ -2216,7 +2156,7 @@ else{window.addEventListener('load',go,{once:true});}
   const writeDone = useCallback(async (score: EditScore) => {
     try {
       const stem = (score.title || 'Untitled').replace(/[^\w\- ]+/g, '').trim() || 'Untitled';
-      const bytes = editToGpBytes(score);
+      const bytes = (await loadScoreIo()).editToGpBytes(score);
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
       await loadFile(new File([copy.buffer], `${stem}.gp`, { type: 'application/octet-stream' }));
@@ -2228,7 +2168,7 @@ else{window.addEventListener('load',go,{once:true});}
 
   /** A score shown in Chart: Guitar Pro bytes made from the editor's model, loaded like any .gp. */
   const showInChart = useCallback(async (score: EditScore) => {
-    const bytes = editToGpBytes(score);
+    const bytes = (await loadScoreIo()).editToGpBytes(score);
     const copy = new Uint8Array(bytes.byteLength);
     copy.set(bytes);
     await loadFile(new File([copy.buffer], chartFileName(score), { type: 'application/octet-stream' }));
@@ -2274,7 +2214,7 @@ else{window.addEventListener('load',go,{once:true});}
     setMidiPick(null);
     try {
       const { score, report } = midiToEditScore(pick.bytes, { title: pick.stem, parts: choices });
-      const gp = editToGpBytes(score);
+      const gp = (await loadScoreIo()).editToGpBytes(score);
       const copy = new Uint8Array(gp.byteLength);
       copy.set(gp);
       await loadFile(new File([copy.buffer], `${pick.stem}.gp`, { type: 'application/octet-stream' }));
@@ -2313,7 +2253,7 @@ else{window.addEventListener('load',go,{once:true});}
     const from = senderName(parsed.env.source);
     void (async () => {
       try {
-        const seed = await editSeed(parsed.env);
+        const seed = await (await loadScoreIo()).editSeed(parsed.env);
         const copy = new Uint8Array(seed.chartFile.bytes.byteLength);
         copy.set(seed.chartFile.bytes);
         // Before loadFile, so the load's "show it in Chart" effect sends it where asked.
@@ -2333,6 +2273,16 @@ else{window.addEventListener('load',go,{once:true});}
       }
     })();
   }, [loadFile, showExportError]);
+
+  // Fetch what the rows need while the sheet is being read, so a row still saves on its own tap
+  // (iOS ties a download to the tap). A failure here is silent: the row says it when tapped.
+  useEffect(() => {
+    if (!shareOpen) return;
+    const quiet = () => { /* the row reports it */ };
+    if (appMode === 'chord-chart') { loadChartPdfTools().catch(quiet); return; }
+    loadPdfTools().catch(quiet);
+    if (gpFileBuffer || loadedXmlText) loadScoreIo().catch(quiet);
+  }, [shareOpen, appMode, gpFileBuffer, loadedXmlText]);
 
   const downloadBytes = useCallback((bytes: Uint8Array, type: string, filename: string, done: string) => {
     const copy = new Uint8Array(bytes.byteLength);
@@ -2374,17 +2324,18 @@ else{window.addEventListener('load',go,{once:true});}
         case 'diagnostics': downloadDiagnostics(); return;
         case 'musicxml': downloadXml(); return;
         case 'midi': {
-          const score = scoreForExport();
-          downloadBytes(scoreToMidiBytes(score), 'audio/midi', `${baseName || 'score'}.mid`, 'Downloaded MIDI.');
+          const score = await scoreForExport();
+          downloadBytes((await loadScoreIo()).scoreToMidiBytes(score), 'audio/midi', `${baseName || 'score'}.mid`, 'Downloaded MIDI.');
           return;
         }
         case 'gp': {
-          const score = scoreForExport();
-          downloadBytes(scoreToGpBytes(score), 'application/octet-stream', `${baseName || 'score'}.gp`, 'Downloaded Guitar Pro file.');
+          const score = await scoreForExport();
+          downloadBytes((await loadScoreIo()).scoreToGpBytes(score), 'application/octet-stream', `${baseName || 'score'}.gp`, 'Downloaded Guitar Pro file.');
           return;
         }
         case 'alphatex': {
-          const text = scoreToAlphaTex(scoreForExport());
+          const score = await scoreForExport();
+          const text = (await loadScoreIo()).scoreToAlphaTex(score);
           triggerBlobDownload(new Blob([text], { type: 'text/plain;charset=utf-8' }), `${baseName || 'score'}.alphatex`);
           showExportSuccess('Downloaded AlphaTex.');
           return;
@@ -2675,7 +2626,7 @@ else{window.addEventListener('load',go,{once:true});}
               )}
 
               {canEditScore && (
-                <button type="button" className="btn-quiet btn-edit" onClick={editChart}>
+                <button type="button" className="btn-quiet btn-edit" onClick={() => void editChart()}>
                   <Icon name="write" size={18} />
                   Edit
                 </button>
@@ -2750,13 +2701,15 @@ else{window.addEventListener('load',go,{once:true});}
                   <div className="error-banner">Tab render error: {tabRenderError}</div>
                 )}
                 {tabScoreData && (
-                  <VexFlowTabRenderer
-                    scoreData={tabScoreData}
-                    tuning={tabTuning}
-                    fontSize={tabFontSize}
-                    measuresPerRow={tabMeasuresPerRow}
-                    onRenderError={(e) => setTabRenderError(e)}
-                  />
+                  <LazyView what="the tab view">
+                    <VexFlowTabRenderer
+                      scoreData={tabScoreData}
+                      tuning={tabTuning}
+                      fontSize={tabFontSize}
+                      measuresPerRow={tabMeasuresPerRow}
+                      onRenderError={(e) => setTabRenderError(e)}
+                    />
+                  </LazyView>
                 )}
               </section>
             ) : appMode === 'alphatab' ? (
@@ -2780,15 +2733,17 @@ else{window.addEventListener('load',go,{once:true});}
                   <div className="error-banner">AlphaTab error: {alphaTabRenderError}</div>
                 )}
                 {(loadedXmlText || gpFileBuffer) && (
-                  <AlphaTabRenderer
-                    key={gpFileBuffer ? `gp-${loadedFilename}` : `at-${loadedXmlText.slice(0, 40)}`}
-                    xmlText={gpFileBuffer ? undefined : loadedXmlText}
-                    fileBytes={gpFileBytes}
-                    uiSettings={alphaTabSettings}
-                    onApiReady={onAlphaTabApiReady}
-                    onScoreLoaded={gpFileBuffer ? handleGpScoreLoaded : undefined}
-                    onError={setAlphaTabRenderError}
-                  />
+                  <LazyView what="the score view">
+                    <AlphaTabRenderer
+                      key={gpFileBuffer ? `gp-${loadedFilename}` : `at-${loadedXmlText.slice(0, 40)}`}
+                      xmlText={gpFileBuffer ? undefined : loadedXmlText}
+                      fileBytes={gpFileBytes}
+                      uiSettings={alphaTabSettings}
+                      onApiReady={onAlphaTabApiReady}
+                      onScoreLoaded={gpFileBuffer ? handleGpScoreLoaded : undefined}
+                      onError={setAlphaTabRenderError}
+                    />
+                  </LazyView>
                 )}
               </section>
             ) : (
@@ -2806,15 +2761,17 @@ else{window.addEventListener('load',go,{once:true});}
 
         {/* ── Write ── */}
         {place === 'write' && (
-          <WritePlace
-            active={place === 'write'}
-            seed={writeSeed}
-            canEditChart={canEditScore}
-            onEditChart={editChart}
-            onDone={(score) => void writeDone(score)}
-            onSeedUsed={() => setWriteSeed(null)}
-            onWork={onWriteWork}
-          />
+          <LazyView what="Write">
+            <WritePlace
+              active={place === 'write'}
+              seed={writeSeed}
+              canEditChart={canEditScore}
+              onEditChart={() => void editChart()}
+              onDone={(score) => void writeDone(score)}
+              onSeedUsed={() => setWriteSeed(null)}
+              onWork={onWriteWork}
+            />
+          </LazyView>
         )}
 
         {/* ── Library (W4) ── */}
@@ -3062,17 +3019,19 @@ else{window.addEventListener('load',go,{once:true});}
       </Sheet>
 
       {stageLyricsSource && (
-        <StageModeModal
-          open={stageModeOpen}
-          onClose={() => setStageModeOpen(false)}
-          sourceText={stageLyricsSource.text}
-          sourceFormat={stageLyricsSource.format}
-          transposeSteps={transposeSemitones}
-          enharmonicPreference={transposeEnharmonic}
-          baseFilename={baseName}
-          defaultPageSize={pdfPageSize === 'a4' ? 'a4' : 'letter'}
-          onFeedback={(type, message) => setExportFeedback({ type, message })}
-        />
+        <LazyView what="Stage Mode" toast>
+          <StageModeModal
+            open={stageModeOpen}
+            onClose={() => setStageModeOpen(false)}
+            sourceText={stageLyricsSource.text}
+            sourceFormat={stageLyricsSource.format}
+            transposeSteps={transposeSemitones}
+            enharmonicPreference={transposeEnharmonic}
+            baseFilename={baseName}
+            defaultPageSize={pdfPageSize === 'a4' ? 'a4' : 'letter'}
+            onFeedback={(type, message) => setExportFeedback({ type, message })}
+          />
+        </LazyView>
       )}
     </div>
   );
