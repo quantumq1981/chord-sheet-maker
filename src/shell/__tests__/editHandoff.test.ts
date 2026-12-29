@@ -7,7 +7,8 @@ import { noteMidi } from '../../write/model';
 import { setFret } from '../../write/ops';
 import { blankScore } from '../../write/templates';
 import { toAlphaTex } from '../../write/toAlphaTex';
-import { b64ToBytes, EDIT_HANDOFF_KEY, editSeed, parseEditEnvelope, senderName } from '../editHandoff';
+import { b64ToBytes, EDIT_HANDOFF_KEY, parseEditEnvelope, senderName } from '../editHandoff';
+import { editSeed } from '../editSeed';
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
 const env = (x: object) => JSON.stringify({ v: 1, source: 'tab-translator-pro', ...x });

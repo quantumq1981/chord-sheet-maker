@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-25 (Practice audio rebuilt for sound quality: rendered ahead in a worker, the file itself at normal speed, exact pitch, limiter, waveform loops, speed trainer; before that 2026-12-23: Find free music in Practice audio, Practice audio in Chart; before that 2026-12-21: typed family contract `src/family/familyContract.ts`, vendored into BandLeaderHQ — the family hub; before that 2026-12-13: Read a page in TTP Scan — `ttp:decode:v1` intent "scan"; W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
+Last updated: 2026-12-28 (startup: the big libraries load on demand, first page 1.6 MB → 150 KB; before that 2026-12-25: Practice audio rebuilt for sound quality: rendered ahead in a worker, the file itself at normal speed, exact pitch, limiter, waveform loops, speed trainer; before that 2026-12-23: Find free music in Practice audio, Practice audio in Chart; before that 2026-12-21: typed family contract `src/family/familyContract.ts`, vendored into BandLeaderHQ — the family hub; before that 2026-12-13: Read a page in TTP Scan — `ttp:decode:v1` intent "scan"; W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
 
 ---
 
@@ -48,6 +48,24 @@ Claude key), **W6 audio in** (part 1 ✅ live mic into the take; part 2 ✅ reco
 - Not yet migrated: `editHandoff.ts` / `scanHandoff.ts` keep their own readers/builders (behaviour-identical;
   the tests pin them to the contract). Move them onto the contract when next touched.
 
+## ▶ Startup: the big libraries load on demand (2026-12-28) — read before adding an import to App.tsx
+
+Before: the Open screen waited for OSMD, AlphaTab, VexFlow 5 and jsPDF — **1,601 KB gzipped, ready after 1.17 s at 4× CPU
+slowdown; now 150 KB, 0.41 s**.
+- **`src/shell/lazyLibs.ts`** has every loader (`loadScoreIo`, `loadOsmd`, `loadPdfTools`, `loadChartPdfTools`); the views
+  (AlphaTab, VexFlow tab, Write, Stage Mode) are `React.lazy` in App inside **`LazyView`** (a line while loading; a sentence and Reload
+  when the download fails). Score reading/writing (MIDI, .gp, AlphaTex, Edit, `csm:edit:v1`) goes through
+  **`src/services/scoreIo.ts`** — App must `await loadScoreIo()`, never import `scoreExport` / `toAlphaTex` / `editSeed` itself.
+- **Two guards:** `src/__tests__/startupGraph.test.ts` walks the static imports from `main.tsx` and names the chain that brings a big
+  library in; the `startup-budget` plugin in `vite.config.ts` fails the build over 300 KB. Don't give jsPDF a `manualChunks` name:
+  Vite's preload helper lands in that chunk and the first page has to load all of it.
+- **iPhone downloads:** opening the Share sheet fetches what its rows need, so a row still saves on its own tap.
+- **`useOsmd`** makes one OSMD instance per container and draws only while the chart is on screen. Fixed with it: notation came back
+  blank after the Tab view or a chord chart, and vanished when the phone was rotated on another place.
+- `editHandoff.ts` only reads the envelope now; `editSeed.ts` turns it into a score. Removed: 12 Guitar Pro tabs from `public/` (they were
+  served live; the only one without a copy in `src/` moved there), unused fonts and sound font, write-only state in App.
+- CI runs on pull requests; `deploy.yml` tests and builds again after the merge (not both on main).
+
 ## ▶ Phase W1 — the family shell (2026-12-02) — read first for UI work
 
 - **Places** `src/shell/places.ts`: Open · Chart · Write (W2a); Library (later) is added to `BUILT_PLACES`
@@ -73,8 +91,6 @@ Claude key), **W6 audio in** (part 1 ✅ live mic into the take; part 2 ✅ reco
   `src/shell/icons.ts` (verbatim copy of Pro's `icons.js` PATHS — change both), 44 px targets under `pointer: coarse`.
 - Checked in Chromium at 390 / 820 / 1366 px (no overflow; Share → MIDI / .gp / ChordPro / AlphaTex / MusicXML
   downloads; Play advances). **Device check pending:** iPhone/iPad Safari playback (audio unlock), print from Share.
-- Dead state left for later cleanup: `setChordProText`/`setCsmpnFakeBookText`/`setChartChordProText` etc. are now
-  setter-only (the panel textareas they fed are gone).
 
 ---
 
@@ -945,13 +961,11 @@ AppMode: 'empty' | 'notation' | 'chord-chart' | 'tablature' | 'alphatab'
 
 Notation state:
   loadedXmlText, loadedFilename, isMxl, zoom, pdfPageSize
-  chordProText, chordProWarnings, chordProDiagnostics
-  csmpnFakeBookText, csmpnWarnings
   renderedPageCount, renderError, xmlLoadedRef, didAutoFitRef
   osmdRef (OSMD instance), containerRef (DOM div)
 
 Chart state:
-  chartDocument, transposeSemitones, detectedFormatLabel, chartChordProText
+  chartDocument, transposeSemitones, detectedFormatLabel
 
 Global transpose:
   transposeSemitones              — shared by notation + chord-chart render/export paths

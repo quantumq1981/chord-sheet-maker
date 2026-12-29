@@ -2,19 +2,26 @@
 //
 // Encapsulates the OpenSheetMusicDisplay (OSMD) notation lifecycle that used to
 // live inline in App.tsx:
-//   • creating the OSMD instance bound to a container <div>,
+//   • loading the library and creating the OSMD instance bound to a container <div>,
+//     the first time there is a score to draw (it is 1 MB, so not at startup),
 //   • (re)rendering whenever the loaded MusicXML, zoom, diagnostics, or
 //     rehearsal-mark set change,
 //   • repositioning rehearsal marks after each render,
 //   • zoom state plus the fit-to-width / step-zoom controls.
 //
-// Behaviour is identical to the previous inline implementation. The hook returns
-// its refs/state/handlers so the rest of App.tsx can keep referencing them under
-// the same names (refs are shared, so the existing scattered load/reset sites
+// The container exists only while the Notation view is on screen, so an instance lives as
+// long as its container: coming back from Tab or a chord chart makes a new one. (It used to
+// be made once at startup, and notation came back blank.) Nothing is drawn while another
+// place covers the chart: the container is 0 wide then, and rotating the phone there used
+// to redraw the score at that width.
+//
+// The hook returns its refs/state/handlers so the rest of App.tsx can keep referencing them
+// under the same names (refs are shared, so the existing scattered load/reset sites
 // that poke xmlLoadedRef / didAutoFitRef / the setters continue to work).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
+import type { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
+import { loadOsmd } from '../shell/lazyLibs';
 import { getRenderedSvgs } from '../utils/svgRaster';
 import { repositionRehearsalMarksBetweenSystems } from '../utils/rehearsalMarkLayout';
 
@@ -25,9 +32,11 @@ export interface UseOsmdArgs {
   diagnostics: { isValidXml: boolean; isMusicXml: boolean } | null;
   /** Rehearsal-mark labels to reposition after each render. */
   rehearsalTexts: Set<string>;
+  /** The Notation view is on screen: its container is mounted and has a width. */
+  visible: boolean;
 }
 
-export function useOsmd({ loadedXmlText, diagnostics, rehearsalTexts }: UseOsmdArgs) {
+export function useOsmd({ loadedXmlText, diagnostics, rehearsalTexts, visible }: UseOsmdArgs) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const osmdRef = useRef<OpenSheetMusicDisplay | null>(null);
   const didAutoFitRef = useRef(false);
@@ -57,21 +66,33 @@ export function useOsmd({ loadedXmlText, diagnostics, rehearsalTexts }: UseOsmdA
     setZoom(containerWidth < 600 ? 0.6 : containerWidth < 900 ? 0.8 : 1.0);
   }, []);
 
-  // ── OSMD initialisation ──
-  useEffect(() => {
-    if (!containerRef.current || osmdRef.current) return;
-    osmdRef.current = new OpenSheetMusicDisplay(containerRef.current, {
-      autoResize: true,
-      drawingParameters: 'default',
-    });
-    return () => { osmdRef.current = null; };
+  /** The container the current instance draws into; null when there is no instance. */
+  const instanceHostRef = useRef<HTMLDivElement | null>(null);
+  /** The width and zoom of what is on screen, to skip redrawing it unchanged. */
+  const drawnRef = useRef<{ width: number; zoom: number } | null>(null);
+  const dropInstance = useCallback(() => {
+    // OSMD never removes its window resize listener; switched off, it does nothing.
+    if (osmdRef.current) osmdRef.current.AutoResizeEnabled = false;
+    osmdRef.current = null;
+    instanceHostRef.current = null;
+    drawnRef.current = null;
+    xmlLoadedRef.current = '';
   }, []);
+  useEffect(() => dropInstance, [dropInstance]);
 
-  // ── OSMD render on XML / zoom change ──
+  // ── OSMD render on XML / zoom change, and when the view comes back at another width ──
+  const wasVisibleRef = useRef(false);
   useEffect(() => {
+    let superseded = false;
+    const cameIntoView = visible && !wasVisibleRef.current;
+    wasVisibleRef.current = visible;
     const render = async () => {
-      const osmd = osmdRef.current;
-      if (!osmd || !loadedXmlText) return;
+      if (instanceHostRef.current && instanceHostRef.current !== containerRef.current) dropInstance();
+      if (osmdRef.current) osmdRef.current.AutoResizeEnabled = visible;
+      if (!visible || !containerRef.current || !loadedXmlText) return;
+      const drawn = drawnRef.current;
+      if (cameIntoView && drawn && xmlLoadedRef.current === loadedXmlText
+        && drawn.zoom === zoom && drawn.width === containerRef.current.clientWidth) return;
       if (!diagnostics?.isValidXml || !diagnostics.isMusicXml) {
         if (containerRef.current) containerRef.current.innerHTML = '';
         xmlLoadedRef.current = '';
@@ -80,12 +101,27 @@ export function useOsmd({ loadedXmlText, diagnostics, rehearsalTexts }: UseOsmdA
       }
       try {
         setRenderError('');
+        if (!osmdRef.current) {
+          const { OpenSheetMusicDisplay: Osmd } = await loadOsmd();
+          // The view, the score or the zoom changed while it downloaded: that change draws.
+          if (superseded || !containerRef.current) return;
+          instanceHostRef.current = containerRef.current;
+          const made = new Osmd(containerRef.current, { autoResize: true, drawingParameters: 'default' });
+          // A resize just before the chart is covered still fires OSMD's timer afterwards,
+          // and at width 0 it would replace the score with an empty one.
+          const draw = made.render.bind(made);
+          made.render = () => { if (containerRef.current?.clientWidth) draw(); };
+          osmdRef.current = made;
+        }
+        const osmd = osmdRef.current;
         if (xmlLoadedRef.current !== loadedXmlText) {
           await osmd.load(loadedXmlText);
+          if (superseded) return; // the newer run loads and draws for itself
           xmlLoadedRef.current = loadedXmlText;
         }
         osmd.Zoom = zoom;
         osmd.render();
+        drawnRef.current = { width: containerRef.current?.clientWidth ?? 0, zoom };
         // Move rehearsal-mark boxes (section labels) into the vertical gap between
         // the preceding system and the system they head, centred in that whitespace.
         if (containerRef.current) {
@@ -97,6 +133,7 @@ export function useOsmd({ loadedXmlText, diagnostics, rehearsalTexts }: UseOsmdA
           requestAnimationFrame(fitWidth);
         }
       } catch (error) {
+        if (superseded) return;
         const message = error instanceof Error ? error.message : String(error);
         setRenderError(message);
         xmlLoadedRef.current = '';
@@ -104,7 +141,8 @@ export function useOsmd({ loadedXmlText, diagnostics, rehearsalTexts }: UseOsmdA
       }
     };
     void render();
-  }, [loadedXmlText, zoom, diagnostics, rehearsalTexts, fitWidth]);
+    return () => { superseded = true; };
+  }, [loadedXmlText, zoom, diagnostics, rehearsalTexts, fitWidth, visible, dropInstance]);
 
   return {
     containerRef,

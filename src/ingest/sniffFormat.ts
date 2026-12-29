@@ -285,10 +285,6 @@ export function isChordChartFormat(detected: DetectedFormat): boolean {
   );
 }
 
-export function isAsciiTabFormat(detected: DetectedFormat): boolean {
-  return detected.format === 'ascii_tab';
-}
-
 export function isPdfFormat(detected: DetectedFormat): boolean {
   return detected.format === 'pdf';
 }

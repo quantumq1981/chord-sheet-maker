@@ -1,11 +1,4 @@
-// iOS/iPadOS detection helper retained for browser-specific export behavior.
-export function isIOS(): boolean {
-  return (
-    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    // iPadOS 13+ reports MacIntel but exposes touch points
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  );
-}
+// Display defaults for the AlphaTab views.
 
 /** Default AlphaTab stave profile: show standard notation and guitar tab together. */
 export const DEFAULT_STAVE_PROFILE = 'scoreTab';

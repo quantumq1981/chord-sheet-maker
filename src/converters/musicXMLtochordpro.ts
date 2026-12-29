@@ -1,4 +1,3 @@
-import JSZip from "jszip";
 import { parseChordSymbol, parsedChordToText } from "./chordSymbolParser";
 import {
   analyzeXmlIntake,
@@ -263,6 +262,7 @@ export async function extractMusicXmlTextFromFile(file: File): Promise<{
     );
   }
 
+  const { default: JSZip } = await import("jszip"); // only .mxl is a zip
   const zip = await JSZip.loadAsync(await file.arrayBuffer());
   const containerEntry = zip.file("META-INF/container.xml");
   if (!containerEntry) {

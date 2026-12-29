@@ -16,6 +16,7 @@
     "@coderline/alphatab": "^1.8.2",
     "@coderline/alphatab-vite": "^1.8.2",
     "@spotify/basic-pitch": "^1.0.1",
+    "html2canvas": "^1.4.1",
     "jspdf": "^2.5.2",
     "jszip": "^3.10.1",
     "opensheetmusicdisplay": "^1.8.9",

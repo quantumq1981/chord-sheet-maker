@@ -314,6 +314,7 @@ select:disabled {
 
 /* ─── Banners ───────────────────────────────────────────────────────────────── */
 
+.lazy-view--loading { margin: 0; padding: var(--space-4); color: var(--text-muted); }
 .error-banner {
   margin: var(--space-3);
   padding: 0.65rem var(--space-4);
@@ -1321,6 +1322,7 @@ select:disabled {
   .export-feedback,
   .pdf-ready-box,
   .placeholder,
+  .lazy-view,
   button,
   select,
   label {

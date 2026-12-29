@@ -5,7 +5,7 @@
 // whether there are notes. Marks are listed only where they change. Long scores list
 // their first MAX_SUMMARY_BARS bars and say how many more there are. Pure.
 
-import { isPadding, keyName, midiName, sameKey, type Cursor, type EditBar, type EditScore, type EditTrack } from '../write/model';
+import { keyName, midiName, sameKey, type Cursor, type EditBar, type EditScore, type EditTrack } from '../write/model';
 import { TUNINGS } from '../write/templates';
 import { isBassTrack } from '../write/voicing';
 
@@ -84,11 +84,6 @@ export function summarize(score: EditScore, cursor: Cursor): ScoreSummary {
     bars,
     ...(n > listed ? { bars_not_listed: n - listed } : {}),
   };
-}
-
-/** True when no track has a note or chord name anywhere (a blank template). */
-export function isBlank(score: EditScore): boolean {
-  return score.tracks.every((t) => t.bars.every((b) => b.beats.every(isPadding) && !b.voice2));
 }
 
 /** Compact JSON for Claude. */
