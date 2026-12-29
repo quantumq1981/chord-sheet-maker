@@ -18,7 +18,7 @@ export default function Masthead() {
       <span className="bmp-title">Chord Sheet Maker</span>
       <button type="button" className="btn-quiet" aria-haspopup="dialog" onClick={() => setAbout(true)}>About</button>
       <Sheet open={about} title="About" onClose={() => setAbout(false)}>
-        <p>Chord Sheet Maker, part of Band Maverick Pro. Everything stays on this device; only Ask Claude sends your score out, when you use it.</p>
+        <p>Chord Sheet Maker, part of Band Maverick Pro. Your work stays on this device. Two things send it out, only when you use them: Ask Claude sends your score to Claude, and Full notation from a scan sends the scan to the server you set up.</p>
         <ul className="family-list">
           {FAMILY_LIST.map(([app, what]) => (
             <li key={app}>

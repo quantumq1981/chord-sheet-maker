@@ -303,7 +303,7 @@ select:disabled {
 }
 
 .upload-btn:hover {
-  background: var(--brand-dark);
+  background: var(--fill-hover);
   box-shadow: var(--shadow-sm);
 }
 
@@ -2042,7 +2042,7 @@ select:disabled {
   gap: 2px;
   cursor: pointer;
 }
-.share-main:hover { background: var(--brand-dark); }
+.share-main:hover { background: var(--fill-hover); }
 .share-main .share-row__hint { color: #fff; opacity: 0.92; text-align: center; }
 .share-main--second { border: 1px solid var(--line); background: transparent; color: var(--text); }
 .share-main--second:hover { background: var(--surface-hover); }
