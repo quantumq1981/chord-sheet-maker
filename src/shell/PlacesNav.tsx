@@ -11,7 +11,7 @@ interface Props {
 /** Bottom bar below 1024 px, left rail at 1024 px and up (CSS). */
 export default function PlacesNav({ current, chartReady, onGo }: Props) {
   return (
-    <nav className="places-nav" aria-label="Places">
+    <nav className="places-nav bmp-nav" aria-label="Places">
       {availablePlaces().map((p) => {
         const disabled = p.id === 'chart' && !chartReady;
         return (

@@ -1148,3 +1148,13 @@ then its Audio panel with the score attached, so a recording of the song is read
 Tab Translator Pro fused its key controls (choosing a key transposes; renaming the written key is a separate, labelled
 correction; edited chords marked ✎, never "*"). `docs/FAMILY-DESIGN.md` §5 gained row **K** (identical in all three repos).
 Pending here: check Write / Chart for the same split before adding a key picker. No behaviour change in this commit.
+
+## Suite look (2026-12-29)
+
+From the owner's design fix list (checklist: `bandmaverickpro.com/docs/DESIGN-FIX-LIST-2026-12-29.md`; rules: `docs/FAMILY-DESIGN.md` §2, §4, row S).
+- **`src/family-brand.css`**: the same bytes in all three chart apps, SHA-256 pinned in FAMILY-DESIGN.md (`familyBrand.test.ts` checks it). Holds the orange, the
+  app name and how the bar looks (`.bmp-nav`; `styles.css` only positions it).
+- **Two orange tokens:** `--brand` = orange text, icons, rings (`#ad4000`); `--fill` = main buttons (`#ff6f1a`), always with `--on-fill` text. Never white on orange.
+- **`shell/Masthead.tsx`**: app name + About (the suite list), on Open, Library and an empty Write; Chart and an open score keep the room for the music.
+- Open: "How it works" = Opens / Listens / Sends; the Audiveris panel is "Advanced: full notation from a scan", server warning first, one Run button.
+- AlphaTab's bar numbers are muted ink (its default red means an error in this family). Selected Write keys = tint + orange ring.

@@ -15,6 +15,7 @@ import AskSheet, { type AskNote } from './AskSheet';
 import { runAgent, runSummary } from '../agent/agent';
 import type { AiSettings } from '../agent/aiSettings';
 import { createTransport, describeApiError } from '../agent/client';
+import Masthead from '../shell/Masthead';
 import Icon from '../shell/Icon';
 import { claimPlayback, releasePlayback } from '../shell/audioSession';
 import type { AlphaTabUiSettings } from '../types/alphatab';
@@ -691,6 +692,7 @@ export default function WritePlace({ active, seed, canEditChart, onEditChart, on
   if (!history || !score) {
     return (
       <section className="write-place write-place--empty" aria-labelledby="write-title">
+        <Masthead />
         <h1 id="write-title" className="open-place__title">Write</h1>
         <p className="write-intro">Write a tab by hand, or fix one: open a score and choose Edit, start from chords, ask Claude, or start from a blank tab.</p>
         {canEditChart && (

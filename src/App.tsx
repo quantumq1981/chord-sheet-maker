@@ -54,6 +54,7 @@ import {
 import { useOsmd } from './hooks/useOsmd';
 import { useTranspose } from './hooks/useTranspose';
 import OmrImportPanel from './components/OmrImportPanel';
+import Masthead from './shell/Masthead';
 import PracticeAudioPanel from './components/PracticeAudioPanel';
 import {
   createOmrJob,
@@ -2503,6 +2504,7 @@ else{window.addEventListener('load',go,{once:true});}
 
       <div className="app-main">
         {/* ── Open ── */}
+        {(place === 'open' || place === 'library') && <Masthead />}
         {place === 'open' && (
           <section className="open-place" aria-labelledby="open-title">
             <h1 id="open-title" className="open-place__title">Open a score or a chart</h1>
@@ -2535,15 +2537,28 @@ else{window.addEventListener('load',go,{once:true});}
             )}
             <details className="open-place__more">
               <summary>How it works</summary>
-              <p>
-                Guitar Pro 3–8 and GPX, Power Tab, MIDI (read as tab: strings and frets are chosen for you),
-                MusicXML and MXL, ChordPro (.cho, .pro, .crd), Ultimate Guitar text, chords over words, and digital tab PDFs. A recording of
-                one instrument (MP3, WAV, M4A) is listened to on this device and written as tab or chords in Write. Each file is drawn as notation, tab or a chord chart; Share sends
-                it on as a fake book to Chord Sheet Maker Pro, or as Guitar Pro, MIDI, MusicXML or ChordPro.
-              </p>
+              <dl className="format-list">
+                <dt>Opens</dt>
+                <dd>
+                  <ul>
+                    <li>Guitar Pro 3–8, GPX</li>
+                    <li>Power Tab</li>
+                    <li>MusicXML, MXL</li>
+                    <li>MIDI, read as tab</li>
+                    <li>ChordPro (.cho, .pro, .crd)</li>
+                    <li>Ultimate Guitar text</li>
+                    <li>Chords over words</li>
+                    <li>Digital tab PDFs</li>
+                  </ul>
+                </dd>
+                <dt>Listens</dt>
+                <dd>A recording of one instrument (MP3, WAV, M4A) becomes tab or chords in Write, on this device.</dd>
+                <dt>Sends</dt>
+                <dd>A fake book to Chord Sheet Maker Pro, or a Guitar Pro, MIDI, MusicXML or ChordPro file.</dd>
+              </dl>
             </details>
             <details className="open-place__more">
-              <summary>Full notation from a scan (needs your own notation reader server)</summary>
+              <summary>Advanced: full notation from a scan</summary>
               <div className="panel-section">
                 <OmrImportPanel
                   accept={OMR_FILE_INPUT_ACCEPT}
@@ -2594,9 +2609,9 @@ else{window.addEventListener('load',go,{once:true});}
             <nav className="set-bar" aria-label={`Setlist ${setInfo.name}`}>
               <span className="set-bar__name">{setInfo.name} · {playSet.index + 1} of {setInfo.count}</span>
               <button type="button" className="btn-quiet" disabled={playSet.index === 0}
-                onClick={() => void playSetAt(playSet.setlistId, playSet.index - 1)}>◀ Previous</button>
+                onClick={() => void playSetAt(playSet.setlistId, playSet.index - 1)}><Icon name="left" size={16} /> Previous</button>
               <button type="button" className="btn-quiet" disabled={playSet.index >= setInfo.count - 1}
-                onClick={() => void playSetAt(playSet.setlistId, playSet.index + 1)}>Next ▶</button>
+                onClick={() => void playSetAt(playSet.setlistId, playSet.index + 1)}>Next <Icon name="right" size={16} /></button>
               <button type="button" className="icon-btn" aria-label="End the set" onClick={() => setPlaySet(null)}><Icon name="close" size={16} /></button>
             </nav>
           )}
