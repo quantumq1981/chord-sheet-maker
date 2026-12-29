@@ -1240,7 +1240,7 @@ select:disabled {
 }
 
 .omr-mode-toggle button.active {
-  background: #dbeafe;
+  background: var(--tint);
   border-color: var(--brand);
   color: var(--brand-dark);
 }
