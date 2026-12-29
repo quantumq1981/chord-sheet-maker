@@ -6,7 +6,7 @@
 // than shown disabled, and a group with no rows is left out.
 
 export type ShareRowId =
-  | 'pro' | 'print' | 'pdf' | 'image' | 'copy' | 'link' | 'stage'
+  | 'pro' | 'hub' | 'print' | 'pdf' | 'image' | 'copy' | 'link' | 'stage'
   | 'gp' | 'midi' | 'musicxml' | 'alphatex'
   | 'chordpro'
   | 'csmpn' | 'svg' | 'vectorPdf' | 'diagnostics';
@@ -30,10 +30,15 @@ export interface ShareCaps {
   hasChordText: boolean;
   /** Drawn tab with no score behind it (a Power Tab file): can be printed and drawn, not converted. */
   hasTab?: boolean;
+  /** What is open came from a Band Maverick Pro song. */
+  hubSong?: boolean;
+  /** A Guitar Pro score shown in another key: only the view moves, the file keeps its written key. */
+  viewTransposed?: boolean;
 }
 
 const ROW: Record<ShareRowId, Omit<ShareRow, 'id'>> = {
   pro: { label: 'Open in Chord Sheet Maker Pro', hint: 'Fake book, setlists and Perform' },
+  hub: { label: 'Save to Band Maverick Pro', hint: 'Adds this to a song in your band, ready for Stage Mode' },
   print: { label: 'Print or save as PDF', hint: 'Best quality; choose Save to Files on iPhone or iPad' },
   pdf: { label: 'PDF file', hint: 'A PDF straight to your downloads' },
   image: { label: 'Image', hint: 'One PNG of the whole score' },
@@ -57,6 +62,7 @@ function availability(c: ShareCaps): Record<ShareRowId, boolean> {
   const drawn = c.mode !== 'chord-chart';
   return {
     pro: c.hasChart || c.hasXml || (c.hasGp && c.hasChordText),
+    hub: c.hasChart || hasScore,
     print: anything,
     pdf: anything,
     image: drawn && anything,
@@ -76,12 +82,17 @@ function availability(c: ShareCaps): Record<ShareRowId, boolean> {
 }
 
 const LAYOUT: { id: ShareGroupId; title: string; folded: boolean; rows: ShareRowId[] }[] = [
-  { id: 'main', title: '', folded: false, rows: ['pro'] },
+  { id: 'main', title: '', folded: false, rows: ['pro', 'hub'] },
   { id: 'quick', title: 'Quick', folded: false, rows: ['print', 'pdf', 'image', 'copy', 'link', 'stage'] },
   { id: 'notation', title: 'For notation apps', folded: false, rows: ['gp', 'midi', 'musicxml', 'alphatex'] },
   { id: 'text', title: 'As text', folded: false, rows: ['chordpro'] },
   { id: 'advanced', title: 'Advanced', folded: true, rows: ['csmpn', 'svg', 'vectorPdf', 'diagnostics'] },
 ];
+
+function hubHint(c: ShareCaps): string {
+  const to = c.hubSong ? 'Adds this to the song it came from, ready for Stage Mode' : ROW.hub.hint;
+  return c.hasGp && c.viewTransposed ? `${to}. Saved in its written key` : to;
+}
 
 export function buildShareGroups(caps: ShareCaps): ShareGroup[] {
   const ok = availability(caps);
@@ -90,7 +101,7 @@ export function buildShareGroups(caps: ShareCaps): ShareGroup[] {
       id: g.id,
       title: g.title,
       folded: g.folded,
-      rows: g.rows.filter((id) => ok[id]).map((id) => ({ id, ...ROW[id] })),
+      rows: g.rows.filter((id) => ok[id]).map((id) => ({ id, ...ROW[id], ...(id === 'hub' ? { hint: hubHint(caps) } : {}) })),
     }))
     .filter((g) => g.rows.length > 0);
 }

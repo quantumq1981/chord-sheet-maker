@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-28 (family contract 1.1.0 + the shared inbox back to Band Maverick Pro; startup: the big libraries load on demand, first page 1.6 MB → 150 KB; before that 2026-12-25: Practice audio rebuilt for sound quality: rendered ahead in a worker, the file itself at normal speed, exact pitch, limiter, waveform loops, speed trainer; before that 2026-12-23: Find free music in Practice audio, Practice audio in Chart; before that 2026-12-21: typed family contract `src/family/familyContract.ts`, vendored into Band Maverick Pro — the family hub; before that 2026-12-13: Read a page in TTP Scan — `ttp:decode:v1` intent "scan"; W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
+Last updated: 2026-12-28 (Save to Band Maverick Pro; family contract 1.1.0 + the shared inbox back to Band Maverick Pro; startup: the big libraries load on demand, first page 1.6 MB → 150 KB; before that 2026-12-25: Practice audio rebuilt for sound quality: rendered ahead in a worker, the file itself at normal speed, exact pitch, limiter, waveform loops, speed trainer; before that 2026-12-23: Find free music in Practice audio, Practice audio in Chart; before that 2026-12-21: typed family contract `src/family/familyContract.ts`, vendored into Band Maverick Pro — the family hub; before that 2026-12-13: Read a page in TTP Scan — `ttp:decode:v1` intent "scan"; W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
 
 ---
 
@@ -51,7 +51,17 @@ Claude key), **W6 audio in** (part 1 ✅ live mic into the take; part 2 ✅ reco
   them after 30 days), `answerAsHub`. Pure but for `idbInboxBackend` / `openTalk`; tests `familyInbox.test.ts`. Artifacts may name a `file`; new format `svg`.
   `node scripts/build-family-contract.mjs` writes **both** vendored files; vendor and load both, the contract first.
 - This app's own senders and `editHandoff.ts` / `scanHandoff.ts` read and build through the contract now (the paths and keys live only there). A
-  received `hub` is on the parsed envelope; keeping it with the song and the Save to Band Maverick Pro row come next (Phase 2, B5).
+  received `hub` is on the parsed envelope.
+- **Save to Band Maverick Pro (2026-12-28):** the second row of Share (`shareModel.ts` `hub`; `ShareSheet` draws every row of the main group, only Pro
+  filled). `saveToHub` in App sends ONE file through the shared inbox, the one that loses nothing and that Stage Mode draws as it is:
+  a chord chart as ChordPro, a MusicXML score as the MusicXML on screen (transposed), Guitar Pro / Write work as `.gp`. A transposed Guitar Pro
+  VIEW isn't in the file (as in the .gp download); the row says "Saved in its written key".
+  - `src/shell/hubSave.ts` (pure): song details from the score. **AlphaTab's titles hold no-break spaces and its tempo is 120 when a MusicXML
+    file names none**: titles are normalised, the tempo is read from the file, and C major without a signature is left out (it says nothing).
+  - **Which song:** the `hub` reference stays with the piece of work, never with a file name. `nextHubRef` is set by whoever loads a song's file and
+    taken once by `loadFile` (every other way of filling Chart clears `chartHub`); `SongRecord.hub` keeps it in the Library (edits, rename,
+    copy, backup); new Write work carries it through `seedSong`. It rides along to Pro and Tab Translator Pro too.
+  - Tests: `hubSave.test.ts`, the store and share tests. Round trip in the browser: Band Maverick Pro `tools/ui-audit/hub-e2e.js`.
 
 ## ▶ Startup: the big libraries load on demand (2026-12-28) — read before adding an import to App.tsx
 
@@ -320,7 +330,7 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   checkbox, GM family · notes · range, Tuning (every `TUNINGS` preset, so a part can be read as bass), Capo, and a
   live "Every note fits" / "Left out: N notes out of range, M chord notes the strings or the hand can't hold"; All / None (First 16); Open N parts as tab is disabled
   with none or > 16; Cancel loads nothing. App: Open's MIDI branch → `planMidi` → `midiPick` state → `openMidi`.
-  `csm:edit:v1` MIDI envelopes keep the defaults (no picker; Write's Bar and track sheet is there after).
+  `csm:edit:v1` MIDI envelopes keep the defaults (no picker: Chart gets the tab as Guitar Pro bytes, so the song it came from stays with it; Write's Bar and track sheet is there after).
 - Test helper `src/write/__tests__/smfFixture.ts` (SMF writer, shared by midiIn/midiPicker tests).
 - Checked in Chromium at 390 / 820 / 1366 (Peg as MIDI: 8 parts listed with families, drums named, Cancel loads
   nothing, bass tuning on a guitar part → "3 notes out of range", one part in Drop D + capo 2 → toast "Read 1 part",
@@ -933,6 +943,9 @@ The client-side answer to scanned pages (owner's choice over a homr/OpenCV.js po
 - Cross-app check: TTP `tests/bench/scanhandoff-e2e.mjs --csm <this checkout after vite build>` (painted lead sheet → 12/12 chords in Scan).
 
 ## OMR Integration (Optional Backend)
+
+A result opens through `showScannedScore` (App.tsx), quick and background alike: it clears the Guitar Pro bytes of the file before it, which
+every export, Edit and Save would otherwise prefer to the score on screen (2026-12-29).
 
 Frontend: `OmrImportPanel` + `src/services/omrApi.ts`
 Backend: FastAPI at `backend/app/main.py` + Audiveris CLI

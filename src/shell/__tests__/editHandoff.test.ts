@@ -70,6 +70,9 @@ describe('the seed', () => {
     expect(s.score.tracks.length).toBeGreaterThan(3);
     expect(s.note).toMatch(/Read \d+ parts from MIDI/);
     expect(s.score.title).toBe('peg');
+    // Chart gets the tab that was read, not the MIDI: a MIDI file opens the part picker, and the song it came from is lost on the way.
+    expect(s.chartFile.name).toBe('peg.gp');
+    expect(loadScoreFromBytes(s.chartFile.bytes).tracks.length).toBe(s.score.tracks.length);
   });
   // A small guitar part with a TAB staff (string 1 = high e in MusicXML).
   const TAB_XML = `<?xml version="1.0" encoding="UTF-8"?>

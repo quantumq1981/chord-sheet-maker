@@ -5,6 +5,7 @@
 // Library "unavailable" but never throws at the caller (Write keeps working); a deleted
 // song is forgotten, so the next autosave of the open work can't bring it back.
 
+import type { HubRef } from '../family/familyContract';
 import type { Cursor, EditScore } from '../write/model';
 import { loadSaved, save } from '../write/view';
 import { isSetlist, isSongRecord, newId, parseBackup, type Setlist, type SongRecord } from './model';
@@ -51,7 +52,8 @@ export interface LibraryStore {
   ready(): Promise<{ available: boolean }>;
   snapshot(): LibraryState;
   subscribe(fn: () => void): () => void;
-  saveWork(id: string, score: EditScore, cursor: Cursor): Promise<void>;
+  /** `hub`: the Band Maverick Pro song a new piece of work came from. A song keeps the one it has. */
+  saveWork(id: string, score: EditScore, cursor: Cursor, hub?: HubRef | null): Promise<void>;
   deleteSong(id: string): Promise<void>;
   /** Later saveWork calls for `id` are ignored. */
   forget(id: string): void;
@@ -190,12 +192,13 @@ export function createLibraryStore(backend: LibraryBackend, opts: { now?: () => 
     },
     snapshot: () => state,
     subscribe(fn) { listeners.add(fn); return () => { listeners.delete(fn); }; },
-    async saveWork(id, score, cursor) {
+    async saveWork(id, score, cursor, hub) {
       if (forgotten.has(id)) return;
       const old = state.songs.find((s) => s.id === id);
       if (old && JSON.stringify(old.score) === JSON.stringify(score) && (['track', 'bar', 'beat', 'string'] as const).every((k) => old.cursor[k] === cursor[k])) return;
       const t = now();
-      await putSong({ v: 1, id, score: clone(score), cursor: { ...cursor }, createdAt: old?.createdAt ?? t, updatedAt: t });
+      const from = old?.hub ?? hub;
+      await putSong({ v: 1, id, score: clone(score), cursor: { ...cursor }, createdAt: old?.createdAt ?? t, updatedAt: t, ...(from ? { hub: from } : {}) });
     },
     async deleteSong(id) {
       forgotten.add(id);

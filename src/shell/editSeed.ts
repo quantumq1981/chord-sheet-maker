@@ -16,7 +16,7 @@ export interface EditSeed {
   score: EditScore;
   /** What was read and anything left out (no sender name). */
   note: string;
-  /** The file Chart opens (the original bytes, or GP bytes made from AlphaTex). */
+  /** The file Chart opens (the original bytes; GP bytes made from AlphaTex or MIDI, so no part picker opens). */
   chartFile: { bytes: Uint8Array; name: string };
 }
 
@@ -58,7 +58,10 @@ export async function editSeed(env: EditEnvelope): Promise<EditSeed> {
     }
     if (!score.tracks.length) throw new Error('This score has no guitar or bass track to edit as tab.');
     if (!score.title || score.title === 'Untitled') score.title = fallbackTitle;
-    return { score, note: note || `Editing ${score.title}.`, chartFile: { bytes, name } };
+    const chartFile = isMidiFormat(detected)
+      ? { bytes: editToGpBytes(score), name: `${safeName(stemOf(name) || score.title)}.gp` }
+      : { bytes, name };
+    return { score, note: note || `Editing ${score.title}.`, chartFile };
   }
   let r;
   try { r = fromAlphaTab(alphaTexToScore(env.alphatex ?? '')); } catch (e) {

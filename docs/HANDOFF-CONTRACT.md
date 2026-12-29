@@ -328,7 +328,7 @@ validates through the reader and refuses anything over `MAX_ENVELOPE_CHARS` (4.5
 
 ## Hub reference — `hub` (optional on every channel, added 2026-12-21)
 
-Band Maverick Pro (`/Setlist-Generator-v3.0.1-bandmgtpro/`; called BandLeaderHQ until 2026-12-28, and its id is
+Band Maverick Pro (`/Setlist-Generator-v3.0.1-bandmgtpro/`; called Band Maverick Pro until 2026-12-28, and its id is
 still `bandleaderhq`) is the family's hub: it owns songs, setlists and
 gigs. Any envelope may carry the song a piece of work belongs to:
 

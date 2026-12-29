@@ -16,13 +16,13 @@ export default function ShareSheet({ open, title, groups, onClose, onRow }: Prop
       {groups.length === 0 && <p className="sheet__empty">Open a file to share it.</p>}
       {groups.map((g) => {
         if (g.id === 'main') {
-          const r = g.rows[0];
-          return (
-            <button key={g.id} type="button" className="share-main" onClick={() => onRow(r.id)}>
+          // One filled button (the family's main output); what follows it is outlined.
+          return g.rows.map((r) => (
+            <button key={r.id} type="button" className={r.id === 'pro' ? 'share-main' : 'share-main share-main--second'} data-share={r.id} onClick={() => onRow(r.id)}>
               <span className="share-row__label">{r.label}</span>
               <span className="share-row__hint">{r.hint}</span>
             </button>
-          );
+          ));
         }
         const rows = (
           <div className="share-rows">

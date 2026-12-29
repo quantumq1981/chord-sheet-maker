@@ -32,6 +32,23 @@ describe('library store', () => {
     await fresh.ready();
     expect(fresh.snapshot().songs.map((s) => s.score.title)).toEqual(['One, again']);
   });
+  test('a song remembers the Band Maverick Pro song it came from: through edits, a rename, a copy and a backup', async () => {
+    const hub = { app: 'bandleaderhq' as const, bandId: 'b1', songId: 's9' };
+    const be = memoryBackend();
+    const st = createLibraryStore(be, { now });
+    await st.ready();
+    await st.saveWork('s1', score('Peg'), C, hub);
+    await st.saveWork('s1', score('Peg'), { ...C, bar: 1 });
+    await st.rename('s1', 'Peg (live)');
+    const copy = (await st.duplicate('s1'))!;
+    expect(st.snapshot().songs.map((s) => s.hub)).toEqual([hub, hub]);
+    const other = createLibraryStore(memoryBackend(), { now });
+    await other.ready();
+    await other.restore(buildBackup(st.snapshot().songs, []));
+    expect(other.snapshot().songs.find((s) => s.id === copy)?.hub).toEqual(hub);
+    await st.saveWork('s2', score('Mine'), C);
+    expect('hub' in st.snapshot().songs.find((s) => s.id === 's2')!).toBe(false);
+  });
   test('saving unchanged work is a no-op (opening a song must not move it to the top)', async () => {
     const st = createLibraryStore(memoryBackend(), { now });
     await st.ready();
