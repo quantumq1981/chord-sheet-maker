@@ -330,7 +330,7 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   checkbox, GM family · notes · range, Tuning (every `TUNINGS` preset, so a part can be read as bass), Capo, and a
   live "Every note fits" / "Left out: N notes out of range, M chord notes the strings or the hand can't hold"; All / None (First 16); Open N parts as tab is disabled
   with none or > 16; Cancel loads nothing. App: Open's MIDI branch → `planMidi` → `midiPick` state → `openMidi`.
-  `csm:edit:v1` MIDI envelopes keep the defaults (no picker; Write's Bar and track sheet is there after).
+  `csm:edit:v1` MIDI envelopes keep the defaults (no picker: Chart gets the tab as Guitar Pro bytes, so the song it came from stays with it; Write's Bar and track sheet is there after).
 - Test helper `src/write/__tests__/smfFixture.ts` (SMF writer, shared by midiIn/midiPicker tests).
 - Checked in Chromium at 390 / 820 / 1366 (Peg as MIDI: 8 parts listed with families, drums named, Cancel loads
   nothing, bass tuning on a guitar part → "3 notes out of range", one part in Drop D + capo 2 → toast "Read 1 part",
