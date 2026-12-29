@@ -319,16 +319,17 @@ validates through the reader and refuses anything over `MAX_ENVELOPE_CHARS` (4.5
 
 - **Golden fixtures** `src/family/fixtures/*.json` (`<channel>.valid*.json` / `<channel>.invalid*.json`),
   written as the shipped senders write them; every repo that vendors the contract runs them.
-- **Vendoring:** `node scripts/build-family-contract.mjs` writes `src/family/vendor/family-contract.js`, a
-  UMD copy (`window.FamilyContract` / `module.exports`) stamped with the sha256 of the TS source and of
+- **Vendoring:** `node scripts/build-family-contract.mjs` writes `src/family/vendor/family-contract.js` and
+  `family-inbox.js`, UMD copies (`window.FamilyContract`, `window.FamilyInbox` / `module.exports`), each stamped with the sha256 of the TS source and of
   its own body; `--check` fails when it is stale, and so does the vitest suite. Other repos copy that file
   byte-for-byte and re-hash its body in their own tests. **Change the TS here, regenerate, then copy** —
-  never edit a vendored copy. Vendored today in: BandLeaderHQ (`vendor/family-contract.js`).
+  never edit a vendored copy. Vendored today in: Band Maverick Pro (`vendor/family-contract.js`).
 - Readers accept what today's senders write (`source`/`createdAt` optional); builders are stricter.
 
 ## Hub reference — `hub` (optional on every channel, added 2026-12-21)
 
-BandLeaderHQ (`/Setlist-Generator-v3.0.1-bandmgtpro/`) is the family's hub: it owns songs, setlists and
+Band Maverick Pro (`/Setlist-Generator-v3.0.1-bandmgtpro/`; called BandLeaderHQ until 2026-12-28, and its id is
+still `bandleaderhq`) is the family's hub: it owns songs, setlists and
 gigs. Any envelope may carry the song a piece of work belongs to:
 
 ```json
@@ -340,19 +341,31 @@ gigs. Any envelope may carry the song a piece of work belongs to:
   result can find its way back to the same song (Phase 2).
 - `returnTo` is a same-origin **path** only (`isSafeReturnPath`: one leading `/`, no `//`, no `\`, no
   scheme); anything else is dropped. An invalid `hub` is dropped without refusing the envelope.
-- **Sender (implemented 2026-12-21):** BandLeaderHQ — a song attachment's **↗** row: ChordPro / MusicXML
+- **Sender (implemented 2026-12-21):** Band Maverick Pro — a song attachment's **↗** row: ChordPro / MusicXML
   text → `csm:handoff:v1`; Guitar Pro / MusicXML / MIDI → `csm:edit:v1`; Guitar Pro / MusicXML / Power Tab
   / tab PDF → `ttp:decode:v1`; a page photo or PDF → `ttp:decode:v1` with `intent: "scan"`; and **Start a
   chart in Chord Sheet Maker Pro** (a CSMPN header from the song's details). `source: "bandleaderhq"`.
 
-## Reserved — `blhq:inbox:v1` (→ BandLeaderHQ, `?import=hub`, Phase 2)
+## Work coming back to Band Maverick Pro — the shared inbox (contract 1.1.0, 2026-12-28)
 
-Work coming back to the hub: `{ v: 1, source, createdAt, hub?, song: { title, artist?, key?, bpm?, timeSig? },
-artifacts: [{ kind, format, name, text? | b64?, role? }] }` (≤ 16 artifacts; text formats carry `text`,
-binary formats `b64`). The type, reader, builder and fixtures exist in the contract; **no receiver ships
-yet**, so no app should send it until BandLeaderHQ's receiver lands. Phase 2 also moves large bytes to a
-shared IndexedDB inbox so envelopes stay small (the whole origin shares ~5 M characters of localStorage,
-and BandLeaderHQ keeps its library there).
+The other channels write one envelope to localStorage. Work coming **back** is a chart plus its PDF and must not be
+lost or replaced, so it goes to one IndexedDB database that all four apps open: **`family-inbox`**, object store
+`items`. The executable form is `src/family/familyInbox.ts` (vendored as `family-inbox.js`, loaded after
+`family-contract.js`; `window.FamilyInbox`).
+
+Record: `{ id, createdAt, envelope, files: { "<file id>": { name, type, bytes: ArrayBuffer } } }`, with
+`envelope` = `{ v: 1, source, createdAt, hub?, song: { title, artist?, key?, bpm?, timeSig? }, artifacts: [{ kind,
+format, name, role?, text? | b64? | file? }] }`. `file` names an entry of `files`. At most 16 artifacts, 15 MB a file.
+
+- **Sender:** `sendToHub({ song, artifacts }, { source, hub })` → `{ ok, hubOpen, url }` or `{ ok: false, reason }` (a
+  sentence). It saves the record, then asks over a BroadcastChannel (`blhq:inbox:v1`) whether a Band Maverick Pro tab is open:
+  two hub tabs lock each other. `hubOpen: true` → the work is already showing there, stay here. Otherwise navigate to `url`
+  (`…/Setlist-Generator-v3.0.1-bandmgtpro/?import=hub`).
+- **Receiver:** Band Maverick Pro calls `readInbox` on every start and when a sender says "work", shows what is waiting, and
+  removes a record only once the user has saved or dismissed it. Records older than 30 days go by themselves.
+- A damaged record is named, never thrown on, and never hides a good one. An artifact whose bytes didn't arrive is left out.
+- Send both an **editable copy** and **what Stage Mode shows** when they differ (e.g. `csmpn` + `pdf`; `role: "stage"`).
+- **Receiver status:** ships with Band Maverick Pro's inbox. No app sends before it is live.
 
 ---
 

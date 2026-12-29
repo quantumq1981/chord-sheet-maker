@@ -1,5 +1,5 @@
 /* family-contract.js — GENERATED from chord-sheet-maker src/family/familyContract.ts. Do not edit.
- * family-contract-stamp: version=1.0.0; src-sha256=1dfe5b28200e8d21f2e5bf6310f80256b771b673f310d1dfa77b79d5cd8ac475; body-sha256=51a79168c8d7156ab6285af5d6bcf264d677fa25943fb777fe3ce118e54d04bc
+ * family-contract-stamp: version=1.1.0; src-sha256=e562c5a15ab2b6e89b508d0c71a5dfc601c0e1d7f134746eb6643fa9a4a4aa36; body-sha256=e4df187f857ed3feff410356bad1f90fd33ce22c0473bb3f73edc8058031bcf0
  */
 'use strict';
 (function (root, factory) {
@@ -10,7 +10,7 @@
   var exports = {};
 // familyContract.ts — the ONE typed definition of how the four family apps hand work to each other.
 //
-//   BandLeaderHQ (the hub: songs, setlists, gigs)        /Setlist-Generator-v3.0.1-bandmgtpro/
+//   Band Maverick Pro (the hub: songs, setlists, gigs)    /Setlist-Generator-v3.0.1-bandmgtpro/
 //   Chord Sheet Maker Pro (finish: fake book, Perform)    /chord-sheet-maker-pro/
 //   Chord Sheet Maker (write: score & tab editor)         /chord-sheet-maker/
 //   Tab-Translator-Pro (recognize: tab/PDF/audio → chords) /Tab-Translator-Pro/
@@ -30,7 +30,7 @@
 // (src/family/vendor/family-contract.js, with a sha256 stamp). Change it here, regenerate, copy the
 // generated file — never edit a vendored copy.
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.HUB_ARTIFACT_FORMATS = exports.HUB_ARTIFACT_KINDS = exports.MAX_ARTIFACTS = exports.MAX_PARTS = exports.MAX_ENVELOPE_CHARS = exports.CHANNELS = exports.APP_NAMES = exports.APP_PATHS = exports.FAMILY_APPS = exports.FAMILY_ORIGIN = exports.FAMILY_CONTRACT_VERSION = void 0;
+exports.HUB_ARTIFACT_FORMATS = exports.HUB_ARTIFACT_KINDS = exports.MAX_FILE_BYTES = exports.MAX_ARTIFACTS = exports.MAX_PARTS = exports.MAX_ENVELOPE_CHARS = exports.CHANNELS = exports.APP_NAMES = exports.APP_PATHS = exports.FAMILY_APPS = exports.FAMILY_ORIGIN = exports.FAMILY_CONTRACT_VERSION = void 0;
 exports.channelUrl = channelUrl;
 exports.isSafeReturnPath = isSafeReturnPath;
 exports.readHubRef = readHubRef;
@@ -48,7 +48,7 @@ exports.buildHubInboxEnvelope = buildHubInboxEnvelope;
 exports.csmpnHeader = csmpnHeader;
 exports.bytesToBase64 = bytesToBase64;
 exports.base64Length = base64Length;
-exports.FAMILY_CONTRACT_VERSION = '1.0.0';
+exports.FAMILY_CONTRACT_VERSION = '1.1.0';
 exports.FAMILY_ORIGIN = 'https://quantumq1981.github.io';
 exports.FAMILY_APPS = ['bandleaderhq', 'chord-sheet-maker-pro', 'chord-sheet-maker', 'tab-translator-pro'];
 /** Each app's path on the shared origin (as the shipped senders spell it). */
@@ -59,7 +59,7 @@ exports.APP_PATHS = {
     'tab-translator-pro': '/Tab-Translator-Pro/',
 };
 exports.APP_NAMES = {
-    bandleaderhq: 'BandLeaderHQ',
+    bandleaderhq: 'Band Maverick Pro',
     'chord-sheet-maker-pro': 'Chord Sheet Maker Pro',
     'chord-sheet-maker': 'Chord Sheet Maker',
     'tab-translator-pro': 'Tab Translator Pro',
@@ -69,7 +69,7 @@ exports.CHANNELS = {
     decode: { key: 'ttp:decode:v1', app: 'tab-translator-pro', param: 'decode' },
     lyrics: { key: 'csm:lyrics:v1', app: 'chord-sheet-maker-pro', param: 'lyrics' },
     edit: { key: 'csm:edit:v1', app: 'chord-sheet-maker', param: 'edit' },
-    /** Reserved for Phase 2 (apps → hub). Readers exist; no receiver ships yet. */
+    /** Work coming back to the hub. Not kept in localStorage: it travels in the shared inbox (familyInbox.ts). */
     hubInbox: { key: 'blhq:inbox:v1', app: 'bandleaderhq', param: 'hub' },
 };
 /** Where to navigate after writing a channel's envelope. `origin` is the sender's own `location.origin`. */
@@ -79,13 +79,15 @@ function channelUrl(channel, origin = exports.FAMILY_ORIGIN) {
 }
 /**
  * The most JSON characters one envelope may take. WebKit gives the WHOLE origin ~5 M characters of
- * localStorage, and BandLeaderHQ keeps its library in the same space, so a sender must stay well under it.
+ * localStorage, and Band Maverick Pro keeps its library in the same space, so a sender must stay well under it.
  */
 exports.MAX_ENVELOPE_CHARS = 4500000;
 /** Parts read from `parts[]` (more are ignored, as the Pro receiver does). */
 exports.MAX_PARTS = 16;
 /** Artifacts read from a hub-inbox envelope. */
 exports.MAX_ARTIFACTS = 16;
+/** The largest single file a Band Maverick Pro song can hold. */
+exports.MAX_FILE_BYTES = 15 * 1024 * 1024;
 const MAX_ID = 128;
 const MAX_TITLE = 300;
 const MAX_RETURN_TO = 512;
@@ -116,8 +118,8 @@ function readHubRef(x) {
     return ref;
 }
 exports.HUB_ARTIFACT_KINDS = ['chart', 'score', 'tab', 'lyrics', 'audio'];
-exports.HUB_ARTIFACT_FORMATS = ['csmpn', 'chordpro', 'musicxml', 'gp', 'alphatex', 'pdf', 'text', 'midi', 'wav', 'mp3'];
-const TEXT_FORMATS = new Set(['csmpn', 'chordpro', 'musicxml', 'alphatex', 'text']);
+exports.HUB_ARTIFACT_FORMATS = ['csmpn', 'chordpro', 'musicxml', 'gp', 'alphatex', 'pdf', 'svg', 'text', 'midi', 'wav', 'mp3'];
+const TEXT_FORMATS = new Set(['csmpn', 'chordpro', 'musicxml', 'alphatex', 'svg', 'text']);
 // ─── Readers (receivers) ─────────────────────────────────────────────────────
 /** Parse a stored string or take an already-parsed value. */
 function toRecord(raw, what) {
@@ -287,17 +289,16 @@ function readArtifact(a) {
     if (!kind || !format || !name)
         return null;
     const art = { kind, format, name };
-    if (TEXT_FORMATS.has(format)) {
-        if (typeof a.text !== 'string' || !a.text.trim())
-            return null;
+    const b64 = typeof a.b64 === 'string' ? stripB64(a.b64) : '';
+    const file = cleanId(a.file);
+    if (TEXT_FORMATS.has(format) && typeof a.text === 'string' && a.text.trim())
         art.text = a.text;
-    }
-    else {
-        const b64 = typeof a.b64 === 'string' ? stripB64(a.b64) : '';
-        if (!b64 || !isBase64(b64))
-            return null;
+    else if (!TEXT_FORMATS.has(format) && b64 && isBase64(b64))
         art.b64 = b64;
-    }
+    else if (file)
+        art.file = file;
+    else
+        return null;
     const role = optString(a.role, MAX_ID);
     if (role)
         art.role = role;
