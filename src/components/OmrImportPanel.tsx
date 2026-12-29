@@ -37,23 +37,23 @@ export default function OmrImportPanel(props: Props) {
 
   return (
     <section className="omr-panel" onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
-      <h2>OMR Import</h2>
-      <p className="hint-text">Import PDF/image and run Audiveris via quick sync mode or background jobs.</p>
+      <p className="omr-needs" role="note"><strong>This needs your own notation reader server (Audiveris).</strong> Without one, use “Read chords from a photo or a scanned page” above.</p>
 
-      <div className="omr-mode-toggle" role="radiogroup" aria-label="OMR processing mode">
-        <button type="button" className={mode === 'sync' ? 'active' : ''} onClick={() => onModeChange('sync')}>Quick Process</button>
-        <button type="button" className={mode === 'async' ? 'active' : ''} onClick={() => onModeChange('async')}>Background Job</button>
+      <div className="omr-mode-toggle" role="radiogroup" aria-label="How to run it">
+        <button type="button" role="radio" aria-checked={mode === 'sync'} className={mode === 'sync' ? 'active' : ''} onClick={() => onModeChange('sync')}>Quick</button>
+        <button type="button" role="radio" aria-checked={mode === 'async'} className={mode === 'async' ? 'active' : ''} onClick={() => onModeChange('async')}>Background</button>
       </div>
+      <p className="hint-text">{mode === 'sync' ? 'Wait here while it reads. Best for a page or two.' : 'Runs on the server while you carry on. Best for long scores.'}</p>
 
       <label className="upload-btn omr-upload-btn">
-        Select PDF / PNG / JPG
+        Choose a PDF, PNG or JPG
         <input type="file" accept={accept} onChange={onFileInput} />
       </label>
       <button type="button" onClick={onSubmit} disabled={isSubmitting || !file}>
-        {isSubmitting ? 'Processing...' : mode === 'sync' ? 'Run Quick Process' : 'Start Background Job'}
+        {isSubmitting ? 'Reading…' : 'Run'}
       </button>
 
-      <p className="hint-text">Selected: {file ? file.name : 'None'}</p>
+      <p className="hint-text">{file ? `Chosen: ${file.name}` : 'No file chosen yet.'}</p>
       {validationMessage && <p className="error-text">{validationMessage}</p>}
       {uiError && <p className="error-text">{uiError}</p>}
 
@@ -76,7 +76,7 @@ export default function OmrImportPanel(props: Props) {
 
       {failure && (
         <div className="error-banner omr-failure">
-          <strong>OMR failed</strong>
+          <strong>The page couldn’t be read</strong>
           <pre>{JSON.stringify(failure, null, 2)}</pre>
         </div>
       )}

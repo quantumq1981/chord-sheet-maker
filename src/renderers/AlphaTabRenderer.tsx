@@ -135,6 +135,8 @@ export default function AlphaTabRenderer({
       (s.display as alphaTab.DisplaySettings).barsPerRow = uiSettings.display.barsPerRow;
     }
     (s.display as alphaTab.DisplaySettings).scale = uiSettings.display.scale;
+    // AlphaTab draws bar numbers red; red means an error in this family, so they take the muted ink.
+    if (alphaTab.model?.Color) s.display.resources.barNumberColor = new alphaTab.model.Color(0x6c, 0x66, 0x56);
     const semitones = uiSettings.transposeSemitones ?? 0;
     if (semitones !== 0) {
       // Fill all 128 possible track slots so every track in the file gets the same offset.

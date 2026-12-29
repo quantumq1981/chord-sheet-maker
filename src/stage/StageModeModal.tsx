@@ -212,7 +212,7 @@ export default function StageModeModal({
             className={autoScroll ? 'btn-sm btn-primary' : 'btn-sm'}
             onClick={() => setAutoScroll((s) => !s)}
           >
-            {autoScroll ? '❚❚ Pause' : '▶ Preview scroll'}
+            {autoScroll ? <><Icon name="pause" size={16} /> Pause</> : <><Icon name="play" size={16} /> Preview scroll</>}
           </button>
         </div>
 
@@ -240,8 +240,8 @@ export default function StageModeModal({
         </div>
 
         <footer className="stage-modal__actions">
-          <button type="button" className="btn-primary" onClick={handlePdf}>⬇ Stage PDF</button>
-          <button type="button" onClick={handleHtml}>⬇ Auto-scroll HTML</button>
+          <button type="button" className="btn-primary" onClick={handlePdf}><Icon name="download" size={16} /> Stage PDF</button>
+          <button type="button" onClick={handleHtml}><Icon name="download" size={16} /> Auto-scroll HTML</button>
           <span className="stage-modal__divider" aria-hidden="true" />
           <label className="stage-modal__checkbox">
             <input type="checkbox" checked={combined} onChange={(e) => setCombined(e.target.checked)} />
@@ -253,7 +253,7 @@ export default function StageModeModal({
             onClick={() => fileInputRef.current?.click()}
             title="Select multiple ChordPro/PDF files to export a ZIP of stage PDFs"
           >
-            {busy ? 'Processing…' : '⬇ Batch ZIP from files…'}
+            {busy ? 'Processing…' : <><Icon name="download" size={16} /> Batch ZIP from files…</>}
           </button>
           <input
             ref={fileInputRef}

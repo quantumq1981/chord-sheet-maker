@@ -46,7 +46,15 @@ Setlist moves to Library. **Decided by the owner, 2026-11-29.**
 
 ## 2. Two themes, one brand
 
-The tokens already exist (`ui.css` / `index.html` `:root` in Pro, `src/styles.css` in the lab,
+**One orange (2026-12-29):** `#ff6f1a`, the landing page's and the logo's. On Desk, text uses the same hue darkened (`#ad4000`, 4.7:1).
+The old rust `#b8350f` and `#ff6b35` were two other hues; don't bring them back.
+
+**`family-brand.css`** holds what must look identical: the orange pair, radii (cards 16 px, controls 12 px; pills only for transport,
+chips and the nav's highlight), the app-name style (`.bmp-title`, Archivo; `.bmp-pro` = the logo's PRO pill) and the four-places bar
+(`.bmp-nav`). The same bytes in all three repos (`family-brand.css` in Pro and TTP, `src/family-brand.css` in the lab), SHA-256
+`07fba22b5e648235d2a42a95c5569d718a98b79b1b7ea80c15f09e3400778a94`; each repo's tests check it against this line.
+
+The surface tokens live in each app (`index.html` `:root` in Pro, `src/styles.css` in the lab,
 the `C` object in `TabDecoderPro.tsx`). Do not add a third palette.
 
 | Role | Desk (writing, paper, print) | Stage (dim rooms, audio) |
@@ -57,29 +65,33 @@ the `C` object in `TabDecoderPro.tsx`). Do not add a third palette.
 | Line | `#d3c9b3` | `#33333d` |
 | Text | `#20201c` | `#efe9dc` |
 | Muted | `#6c6656` | `#9aa0a6` |
-| Brand | `#b8350f` | `#ff6b35` |
+| Brand (text, icons, rings) `--bmp-accent` | `#ad4000` | `#ff6f1a` |
+| Brand fill (main button, PRO pill) `--bmp-orange`, always with `#0b0b0f` text | `#ff6f1a` | `#ff6f1a` |
 | Brand tint / chord | `#f0ddd0` | `#ffd9c7` |
 
 - Pro's planned **Stage theme** = the Stage column exactly (a CSS-variable swap).
-- Stage cyan `#57d1d6`, green `#98c379`, red `#e06c75`, amber `#e9a24b` are status colours, never the brand.
+- **Colour roles, one job each:** orange = the main action and whatever is active or selected. Cyan `#57d1d6` (Stage) = links and
+  information: cross-app links, jump-to-time, the focus ring. Green `#98c379` = on, done or ready. Amber `#e9a24b` = unsure, check this.
+  Red `#e06c75` = errors and delete. A colour without one of these jobs goes.
 - **Print is always black on white**, in every app and theme.
 
 **Button tiers:** Primary (brand fill, one per screen — usually Share) · Secondary (ink outline —
 Open) · Quiet (regular weight, everything else) · Transport (ink pill, playback only).
 
-**Type has three jobs:**
+**Type has four jobs:**
+0. App names: `BMP Poster` (Archivo 900, 75 % wide; the landing page's headline cut), 4 KB inside `family-brand.css`. Nothing else uses it.
 1. Interface text: the system font (`system-ui, -apple-system, …`). Pro's Helvetica and the lab's Inter move to it.
 2. Chord names in interface lists, the review list and the chord-sheet header: Space Mono.
 3. The fake-book sheet: the user's paper fonts (EB Garamond, Patrick Hand SC, Kalam). Never used for interface text.
 
 **Icons:** one inline stroke-SVG set (24 px box, 2 px stroke, round caps and joins), the same
-path data in every repo. No emoji as icons. Core set: Open, Chart, Listen, Perform, Library,
+path data in every repo. No emoji as icons, and none in labels. Core set: Open, Chart, Listen, Perform, Library,
 Share, Chart settings, Tuner, Play, Loop, Close, Tools, Write. Path data lives in Pro's
 `icons.js` (`PATHS`) and is copied verbatim to the lab's `src/shell/icons.ts`; TTP takes the same paths.
 
 **Motion and cost (iPad/iPhone first):** 120 ms on interface elements only; transform and
 opacity only; off under `prefers-reduced-motion`. No `backdrop-filter`, animated shadows or
-gradients, canvas backgrounds, or new web fonts.
+gradients, canvas backgrounds, or new web fonts (the app-name font above is the one exception).
 
 **Touch and access:** 44 × 44 px targets under `pointer: coarse`; tabs are real tablists
 (`aria-selected`), toggles carry `aria-pressed`, selection is never colour alone; visible
@@ -101,6 +113,10 @@ Each row says what it is for in one short line. Format names stay as accessible 
 
 ## 4. Crossing between apps
 
+- A row that leaves the app: name + ↗, then one line saying where it opens, what happens there and that it comes back ("Opens there with
+  your score, reads the chords from a recording of it, then sends the chart back"). In Pro these rows have their own group, *In the other apps*.
+- **About** in every app lists the suite in this order, from the contract's names and paths: Band Maverick Pro, Tab Translator Pro,
+  Chord Sheet Maker, Chord Sheet Maker Pro ("You are here").
 - The arriving app opens on **Chart**, with a toast naming the sender and **Undo**.
 - The look changes theme on arrival; the words do not.
 - Pro's **Open** offers "Read a tab or score with Tab Translator Pro" and "Link a recording to
@@ -127,6 +143,7 @@ Each row says what it is for in one short line. Format names stay as accessible 
 | W6 | Lab | **Audio in**: live mic into the take (single notes, real time; Safari too) ✅ 2026-12-13, then a recorded file → tab + chord names in the browser ✅ 2026-12-13; full mixes stay TTP's |
 | K | TTP · Pro · Lab | **One Key control**: choosing a key MOVES the chords there (the step from the written key shown, − / + a semitone); naming the written key without moving anything is a separate, labelled correction ("Written in", Chart settings). An edited chord is marked ✎, never "*" ("G6*" read as G6♯). TTP ✅ 2026-12-18; Pro ✅ 2026-12-18 (the Key chip is a key picker that moves the chart, − / + and ↺ go through it, "Written in" in Chart settings renames; the transpose moves `{hybrid}` / `{tab}` / diagram frets and leaves Capo / Tuning alone); the Lab next |
 | H | Band Maverick Pro · Pro · TTP · Lab | **Back to the song**: *Save to Band Maverick Pro* in every Share sheet; Band Maverick Pro asks which song it belongs to, then Stage Mode has it. The song reference travels with the work (draft, session, library) and never to another chart |
+| S | Landing · TTP · Pro · Lab | **Suite look**: one orange, app names, nav bar, colour roles, no emoji, family list in About, grouped Chart settings (from the owner's design fix list of 2026-12-29) ✅ 2026-12-29. Band Maverick Pro itself (`/app/`) is still blue-led: the owner decides |
 
 ## 6. Checklist for any UI change
 
