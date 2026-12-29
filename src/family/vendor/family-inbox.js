@@ -1,5 +1,5 @@
 /* family-inbox.js — GENERATED from chord-sheet-maker src/family/familyInbox.ts. Do not edit.
- * family-contract-stamp: version=1.1.0; src-sha256=03e387e3977ee044efc88020235b59c6628e3c353f4b4ff30a5dfb549258bf6d; body-sha256=5585dcf2b805de84fcfcede730baf050a166fc16c6c9007bcfe984c0b587ec01
+ * family-contract-stamp: version=1.2.0; src-sha256=03e387e3977ee044efc88020235b59c6628e3c353f4b4ff30a5dfb549258bf6d; body-sha256=5585dcf2b805de84fcfcede730baf050a166fc16c6c9007bcfe984c0b587ec01
  */
 'use strict';
 (function (root, factory) {

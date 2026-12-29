@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { buildFamilyContract, buildFamilyInbox } from '../../../scripts/build-family-contract.mjs';
 import * as FC from '../familyContract';
 import { EDIT_HANDOFF_KEY, parseEditEnvelope } from '../../shell/editHandoff';
-import { SCAN_HANDOFF_KEY, SCAN_HANDOFF_PATH, buildScanEnvelope } from '../../shell/scanHandoff';
+import { SCAN_HANDOFF_KEY, buildScanEnvelope, scanHandoffUrl } from '../../shell/scanHandoff';
 
 const FIXTURES = join(__dirname, '..', 'fixtures');
 const fixtureNames = readdirSync(FIXTURES).filter((f) => f.endsWith('.json')).sort();
@@ -19,7 +19,8 @@ describe('channels match the receivers and senders that ship today', () => {
   it('uses the same keys and paths as this repo’s own handoff code', () => {
     expect(FC.CHANNELS.edit.key).toBe(EDIT_HANDOFF_KEY);
     expect(FC.CHANNELS.decode.key).toBe(SCAN_HANDOFF_KEY);
-    expect(FC.channelUrl('decode', '')).toBe(SCAN_HANDOFF_PATH);
+    expect(scanHandoffUrl('https://quantumq1981.github.io')).toBe('https://quantumq1981.github.io/Tab-Translator-Pro/?import=decode');
+    expect(scanHandoffUrl('https://bandmaverickpro.com')).toBe('https://bandmaverickpro.com/tabs/?import=decode');
   });
   it('builds every receiver URL on the family origin', () => {
     expect(FC.channelUrl('chart')).toBe('https://quantumq1981.github.io/chord-sheet-maker-pro/?import=handoff');
@@ -246,6 +247,24 @@ describe('generated vendor copy', () => {
     const sender = { source: 'bandleaderhq', now: NOW, hub: HUB };
     expect(js.buildDecodeEnvelope({ filename: 'a', bytes: new Uint8Array([1, 2]) }, sender))
       .toEqual(FC.buildDecodeEnvelope({ filename: 'a', bytes: new Uint8Array([1, 2]) }, sender));
+  });
+});
+
+describe('the two addresses', () => {
+  const site = 'https://bandmaverickpro.com';
+  it('uses short paths on the family site and the repository paths everywhere else', () => {
+    expect(FC.channelUrl('chart', site)).toBe(`${site}/charts/?import=handoff`);
+    expect(FC.channelUrl('decode', `${site}/`)).toBe(`${site}/tabs/?import=decode`);
+    expect(FC.channelUrl('edit', site)).toBe(`${site}/write/?import=edit`);
+    expect(FC.channelUrl('hubInbox', 'https://www.bandmaverickpro.com')).toBe('https://www.bandmaverickpro.com/app/?import=hub');
+    for (const o of ['https://quantumq1981.github.io', 'http://127.0.0.1:8080', '', 'https://bandmaverickpro.com.evil.example', 'https://notbandmaverickpro.com'])
+      expect(FC.channelUrl('edit', o)).toBe(`${o}/chord-sheet-maker/?import=edit`);
+  });
+  it('has one path per app at both, all different', () => {
+    for (const paths of [FC.APP_PATHS, FC.SITE_PATHS]) {
+      expect(Object.keys(paths).sort()).toEqual([...FC.FAMILY_APPS].sort());
+      expect(new Set(Object.values(paths)).size).toBe(4);
+    }
   });
 });
 

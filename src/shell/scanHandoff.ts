@@ -5,7 +5,8 @@
 import { base64Length, buildDecodeEnvelope, bytesToBase64, channelUrl, CHANNELS, MAX_ENVELOPE_CHARS, type DecodeEnvelope } from '../family/familyContract';
 
 export const SCAN_HANDOFF_KEY = CHANNELS.decode.key;
-export const SCAN_HANDOFF_PATH = channelUrl('decode', '');
+/** Where Scan is, on the address this page is on (the family's site and GitHub's own use different paths). */
+export const scanHandoffUrl = (origin: string): string => channelUrl('decode', origin);
 /** Base64 characters a page may take: the envelope's budget, less room for its other fields. */
 export const SCAN_HANDOFF_MAX_B64 = MAX_ENVELOPE_CHARS - 1000;
 export { bytesToBase64 };
@@ -87,5 +88,5 @@ export async function sendPageToScan(file: File): Promise<void> {
   if (!r.ok) throw new Error(r.error);
   try { localStorage.setItem(SCAN_HANDOFF_KEY, JSON.stringify(r.envelope)); }
   catch { throw new Error("This browser wouldn't store the page for the handoff (storage full or private mode). Open it in Tab Translator Pro → Scan directly."); }
-  window.location.assign(`${window.location.origin}${SCAN_HANDOFF_PATH}`);
+  window.location.assign(scanHandoffUrl(window.location.origin));
 }
