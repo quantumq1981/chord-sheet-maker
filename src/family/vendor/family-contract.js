@@ -1,5 +1,5 @@
 /* family-contract.js — GENERATED from chord-sheet-maker src/family/familyContract.ts. Do not edit.
- * family-contract-stamp: version=1.1.0; src-sha256=e562c5a15ab2b6e89b508d0c71a5dfc601c0e1d7f134746eb6643fa9a4a4aa36; body-sha256=e4df187f857ed3feff410356bad1f90fd33ce22c0473bb3f73edc8058031bcf0
+ * family-contract-stamp: version=1.2.0; src-sha256=2ede0ef9f4dcfc1eeec975218a79afb944e0d3dca0f50b9195c2d220c5902c72; body-sha256=5c4a8b22ca7e73c117e5d0c7885afcb7d4d20cc8b9ffa775b605da9adc0ea72b
  */
 'use strict';
 (function (root, factory) {
@@ -30,7 +30,8 @@
 // (src/family/vendor/family-contract.js, with a sha256 stamp). Change it here, regenerate, copy the
 // generated file — never edit a vendored copy.
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.HUB_ARTIFACT_FORMATS = exports.HUB_ARTIFACT_KINDS = exports.MAX_FILE_BYTES = exports.MAX_ARTIFACTS = exports.MAX_PARTS = exports.MAX_ENVELOPE_CHARS = exports.CHANNELS = exports.APP_NAMES = exports.APP_PATHS = exports.FAMILY_APPS = exports.FAMILY_ORIGIN = exports.FAMILY_CONTRACT_VERSION = void 0;
+exports.HUB_ARTIFACT_FORMATS = exports.HUB_ARTIFACT_KINDS = exports.MAX_FILE_BYTES = exports.MAX_ARTIFACTS = exports.MAX_PARTS = exports.MAX_ENVELOPE_CHARS = exports.CHANNELS = exports.APP_NAMES = exports.SITE_PATHS = exports.SITE_HOST = exports.APP_PATHS = exports.FAMILY_APPS = exports.FAMILY_ORIGIN = exports.FAMILY_CONTRACT_VERSION = void 0;
+exports.appPath = appPath;
 exports.channelUrl = channelUrl;
 exports.isSafeReturnPath = isSafeReturnPath;
 exports.readHubRef = readHubRef;
@@ -48,16 +49,30 @@ exports.buildHubInboxEnvelope = buildHubInboxEnvelope;
 exports.csmpnHeader = csmpnHeader;
 exports.bytesToBase64 = bytesToBase64;
 exports.base64Length = base64Length;
-exports.FAMILY_CONTRACT_VERSION = '1.1.0';
+exports.FAMILY_CONTRACT_VERSION = '1.2.0';
 exports.FAMILY_ORIGIN = 'https://quantumq1981.github.io';
 exports.FAMILY_APPS = ['bandleaderhq', 'chord-sheet-maker-pro', 'chord-sheet-maker', 'tab-translator-pro'];
-/** Each app's path on the shared origin (as the shipped senders spell it). */
+/** Each app's path on GitHub's own address, and anywhere else that serves the repositories side by side. */
 exports.APP_PATHS = {
     bandleaderhq: '/Setlist-Generator-v3.0.1-bandmgtpro/',
     'chord-sheet-maker-pro': '/chord-sheet-maker-pro/',
     'chord-sheet-maker': '/chord-sheet-maker/',
     'tab-translator-pro': '/Tab-Translator-Pro/',
 };
+/** The family's own site (repository `bandmaverickpro.com`): all four apps under short paths. */
+exports.SITE_HOST = 'bandmaverickpro.com';
+exports.SITE_PATHS = {
+    bandleaderhq: '/app/',
+    'chord-sheet-maker-pro': '/charts/',
+    'chord-sheet-maker': '/write/',
+    'tab-translator-pro': '/tabs/',
+};
+/** An app's path on the given origin. The host decides, so one build of an app works at both addresses. */
+function appPath(app, origin = exports.FAMILY_ORIGIN) {
+    var _a;
+    const host = (_a = /^https?:\/\/([^/:?#]+)/i.exec(origin)) === null || _a === void 0 ? void 0 : _a[1].toLowerCase();
+    return (host === exports.SITE_HOST || host === `www.${exports.SITE_HOST}` ? exports.SITE_PATHS : exports.APP_PATHS)[app];
+}
 exports.APP_NAMES = {
     bandleaderhq: 'Band Maverick Pro',
     'chord-sheet-maker-pro': 'Chord Sheet Maker Pro',
@@ -75,7 +90,7 @@ exports.CHANNELS = {
 /** Where to navigate after writing a channel's envelope. `origin` is the sender's own `location.origin`. */
 function channelUrl(channel, origin = exports.FAMILY_ORIGIN) {
     const c = exports.CHANNELS[channel];
-    return `${stripTrailingSlash(origin)}${exports.APP_PATHS[c.app]}?import=${c.param}`;
+    return `${stripTrailingSlash(origin)}${appPath(c.app, origin)}?import=${c.param}`;
 }
 /**
  * The most JSON characters one envelope may take. WebKit gives the WHOLE origin ~5 M characters of

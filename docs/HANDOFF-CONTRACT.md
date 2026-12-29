@@ -346,6 +346,18 @@ gigs. Any envelope may carry the song a piece of work belongs to:
   / tab PDF → `ttp:decode:v1`; a page photo or PDF → `ttp:decode:v1` with `intent: "scan"`; and **Start a
   chart in Chord Sheet Maker Pro** (a CSMPN header from the song's details). `source: "bandleaderhq"`.
 
+## Two addresses (contract 1.2.0, 2026-12-29)
+
+The same build of each app runs at both. `appPath(app, origin)` picks the path from the host, and `channelUrl` uses it, so
+**never write another app's path by hand**. The addresses don't share storage: a hand-off stays on the one it started on.
+
+| App | `bandmaverickpro.com` (and `www.`) | `quantumq1981.github.io` and any other host |
+|---|---|---|
+| Band Maverick Pro | `/app/` | `/Setlist-Generator-v3.0.1-bandmgtpro/` |
+| Tab Translator Pro | `/tabs/` | `/Tab-Translator-Pro/` |
+| Chord Sheet Maker | `/write/` | `/chord-sheet-maker/` |
+| Chord Sheet Maker Pro | `/charts/` | `/chord-sheet-maker-pro/` |
+
 ## Work coming back to Band Maverick Pro — the shared inbox (contract 1.1.0, 2026-12-28)
 
 The other channels write one envelope to localStorage. Work coming **back** is a chart plus its PDF and must not be

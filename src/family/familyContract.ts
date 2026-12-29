@@ -20,7 +20,7 @@
 // (src/family/vendor/family-contract.js, with a sha256 stamp). Change it here, regenerate, copy the
 // generated file — never edit a vendored copy.
 
-export const FAMILY_CONTRACT_VERSION = '1.1.0';
+export const FAMILY_CONTRACT_VERSION = '1.2.0';
 
 export const FAMILY_ORIGIN = 'https://quantumq1981.github.io';
 
@@ -29,13 +29,28 @@ export type FamilyApp = 'bandleaderhq' | 'chord-sheet-maker-pro' | 'chord-sheet-
 
 export const FAMILY_APPS: readonly FamilyApp[] = ['bandleaderhq', 'chord-sheet-maker-pro', 'chord-sheet-maker', 'tab-translator-pro'];
 
-/** Each app's path on the shared origin (as the shipped senders spell it). */
+/** Each app's path on GitHub's own address, and anywhere else that serves the repositories side by side. */
 export const APP_PATHS: Readonly<Record<FamilyApp, string>> = {
   bandleaderhq: '/Setlist-Generator-v3.0.1-bandmgtpro/',
   'chord-sheet-maker-pro': '/chord-sheet-maker-pro/',
   'chord-sheet-maker': '/chord-sheet-maker/',
   'tab-translator-pro': '/Tab-Translator-Pro/',
 };
+
+/** The family's own site (repository `bandmaverickpro.com`): all four apps under short paths. */
+export const SITE_HOST = 'bandmaverickpro.com';
+export const SITE_PATHS: Readonly<Record<FamilyApp, string>> = {
+  bandleaderhq: '/app/',
+  'chord-sheet-maker-pro': '/charts/',
+  'chord-sheet-maker': '/write/',
+  'tab-translator-pro': '/tabs/',
+};
+
+/** An app's path on the given origin. The host decides, so one build of an app works at both addresses. */
+export function appPath(app: FamilyApp, origin: string = FAMILY_ORIGIN): string {
+  const host = /^https?:\/\/([^/:?#]+)/i.exec(origin)?.[1].toLowerCase();
+  return (host === SITE_HOST || host === `www.${SITE_HOST}` ? SITE_PATHS : APP_PATHS)[app];
+}
 
 export const APP_NAMES: Readonly<Record<FamilyApp, string>> = {
   bandleaderhq: 'Band Maverick Pro',
@@ -67,7 +82,7 @@ export const CHANNELS: Readonly<Record<ChannelId, ChannelSpec>> = {
 /** Where to navigate after writing a channel's envelope. `origin` is the sender's own `location.origin`. */
 export function channelUrl(channel: ChannelId, origin: string = FAMILY_ORIGIN): string {
   const c = CHANNELS[channel];
-  return `${stripTrailingSlash(origin)}${APP_PATHS[c.app]}?import=${c.param}`;
+  return `${stripTrailingSlash(origin)}${appPath(c.app, origin)}?import=${c.param}`;
 }
 
 /**
