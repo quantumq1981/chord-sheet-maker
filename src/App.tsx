@@ -858,6 +858,28 @@ export default function App() {
     setOmrUiError('');
   }, [stopOmrPolling]);
 
+  // A page read by the notation server becomes the open score. The Guitar Pro bytes of the file before it have to go:
+  // every export, Edit and Save prefers them to the MusicXML on screen.
+  const showScannedScore = useCallback((xml: string, x: { mxl: boolean; filename: string; label: string; message: string }) => {
+    didAutoFitRef.current = false;
+    setLoadedFilename(x.filename);
+    setChartHub(null);
+    setPristineXmlText(xml);
+    setIsMxl(x.mxl);
+    setGpFileBuffer(null);
+    setGpVersion('');
+    setGpTracks([]);
+    setGpChordProText('');
+    setGpChordProWarnings([]);
+    setRenderError('');
+    setExportFeedback({ type: 'success', message: x.message });
+    setChartDocument(null);
+    setSongModel(null);
+    setTransposeWarnings([]);
+    setDetectedFormatLabel(x.label);
+    setAppMode('notation');
+  }, []);
+
   const loadOmrResultIntoNotation = useCallback(async (result: OMRJobResultResponse['result'], jobId: string) => {
     if (!result) throw new Error('Invalid result payload: missing result object.');
     const selectedUrl = result.musicxmlUrl ?? result.mxlUrl;
@@ -881,19 +903,13 @@ export default function App() {
 
     if (!parsedXmlText.trim()) throw new Error('Invalid result payload: empty MusicXML data.');
 
-    didAutoFitRef.current = false;
-    setLoadedFilename(`omr-${jobId}.${loadedFromMxl ? 'mxl' : 'musicxml'}`);
-    setChartHub(null);
-    setPristineXmlText(parsedXmlText);
-    setIsMxl(loadedFromMxl);
-    setRenderError('');
-    setExportFeedback({ type: 'success', message: 'OMR conversion completed and score loaded.' });
-    setChartDocument(null);
-    setSongModel(null);
-    setTransposeWarnings([]);
-    setDetectedFormatLabel(loadedFromMxl ? 'MXL (OMR)' : 'MusicXML (OMR)');
-    setAppMode('notation');
-  }, []);
+    showScannedScore(parsedXmlText, {
+      mxl: loadedFromMxl,
+      filename: `omr-${jobId}.${loadedFromMxl ? 'mxl' : 'musicxml'}`,
+      label: loadedFromMxl ? 'MXL (OMR)' : 'MusicXML (OMR)',
+      message: 'OMR conversion completed and score loaded.',
+    });
+  }, [showScannedScore]);
 
   const fetchOmrFailure = useCallback(async (jobId: string) => {
     try {
@@ -1323,18 +1339,13 @@ export default function App() {
           return;
         }
         const parsedXmlText = loadMusicXmlFromString(response.musicxml ?? '');
-        didAutoFitRef.current = false;
-        setLoadedFilename(`omr-sync-${getBaseFilename(omrFile.name)}.musicxml`);
-        setChartHub(null);
-        setPristineXmlText(parsedXmlText);
+        showScannedScore(parsedXmlText, {
+          mxl: false,
+          filename: `omr-sync-${getBaseFilename(omrFile.name)}.musicxml`,
+          label: 'MusicXML (OMR Sync)',
+          message: 'OMR quick process completed and score loaded.',
+        });
         setOmrInlineMusicXml(parsedXmlText);
-        setIsMxl(false);
-        setRenderError('');
-        setExportFeedback({ type: 'success', message: 'OMR quick process completed and score loaded.' });
-        setChartDocument(null);
-        setDetectedFormatLabel('MusicXML (OMR Sync)');
-        setTransposeWarnings([]);
-        setAppMode('notation');
         setOmrJobStatus('completed');
         setOmrProgressMessage('Completed');
         setOmrSummary(response.summary ?? null);
@@ -1355,7 +1366,7 @@ export default function App() {
     } finally {
       setOmrSubmissionInFlight(false);
     }
-  }, [omrFile, omrMode, pollOmrJob, stopOmrPolling]);
+  }, [omrFile, omrMode, pollOmrJob, showScannedScore, stopOmrPolling]);
 
   // ── Notation controls ──
   const adjustAlphaTabZoom = useCallback((delta: number) => {

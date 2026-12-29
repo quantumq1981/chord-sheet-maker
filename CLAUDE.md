@@ -944,6 +944,9 @@ The client-side answer to scanned pages (owner's choice over a homr/OpenCV.js po
 
 ## OMR Integration (Optional Backend)
 
+A result opens through `showScannedScore` (App.tsx), quick and background alike: it clears the Guitar Pro bytes of the file before it, which
+every export, Edit and Save would otherwise prefer to the score on screen (2026-12-29).
+
 Frontend: `OmrImportPanel` + `src/services/omrApi.ts`
 Backend: FastAPI at `backend/app/main.py` + Audiveris CLI
 
