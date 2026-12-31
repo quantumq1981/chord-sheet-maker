@@ -1,5 +1,5 @@
 /* family-contract.js — GENERATED from chord-sheet-maker src/family/familyContract.ts. Do not edit.
- * family-contract-stamp: version=1.2.0; src-sha256=2ede0ef9f4dcfc1eeec975218a79afb944e0d3dca0f50b9195c2d220c5902c72; body-sha256=5c4a8b22ca7e73c117e5d0c7885afcb7d4d20cc8b9ffa775b605da9adc0ea72b
+ * family-contract-stamp: version=1.3.0; src-sha256=9f635abab7d5210302773d2759ec5fe03057373ab2f4364bb5796256496e99bf; body-sha256=61b3777bf8ed6948a7a0bec08471a0ec0263c6652fef6e5b340e9caa8edcdeb5
  */
 'use strict';
 (function (root, factory) {
@@ -30,7 +30,7 @@
 // (src/family/vendor/family-contract.js, with a sha256 stamp). Change it here, regenerate, copy the
 // generated file — never edit a vendored copy.
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.HUB_ARTIFACT_FORMATS = exports.HUB_ARTIFACT_KINDS = exports.MAX_FILE_BYTES = exports.MAX_ARTIFACTS = exports.MAX_PARTS = exports.MAX_ENVELOPE_CHARS = exports.CHANNELS = exports.APP_NAMES = exports.SITE_PATHS = exports.SITE_HOST = exports.APP_PATHS = exports.FAMILY_APPS = exports.FAMILY_ORIGIN = exports.FAMILY_CONTRACT_VERSION = void 0;
+exports.FORMS_KEY = exports.NOTE_FIELDS = exports.hubSongsKey = exports.HUB_ARTIFACT_FORMATS = exports.HUB_ARTIFACT_KINDS = exports.MAX_FILE_BYTES = exports.MAX_ARTIFACTS = exports.MAX_PARTS = exports.MAX_ENVELOPE_CHARS = exports.CHANNELS = exports.APP_NAMES = exports.SITE_PATHS = exports.SITE_HOST = exports.APP_PATHS = exports.FAMILY_APPS = exports.FAMILY_ORIGIN = exports.FAMILY_CONTRACT_VERSION = void 0;
 exports.appPath = appPath;
 exports.channelUrl = channelUrl;
 exports.isSafeReturnPath = isSafeReturnPath;
@@ -47,9 +47,14 @@ exports.buildLyricsEnvelope = buildLyricsEnvelope;
 exports.buildEditEnvelope = buildEditEnvelope;
 exports.buildHubInboxEnvelope = buildHubInboxEnvelope;
 exports.csmpnHeader = csmpnHeader;
+exports.readNoteFields = readNoteFields;
+exports.readHubSong = readHubSong;
+exports.readSongForms = readSongForms;
+exports.songFormFor = songFormFor;
+exports.putSongForm = putSongForm;
 exports.bytesToBase64 = bytesToBase64;
 exports.base64Length = base64Length;
-exports.FAMILY_CONTRACT_VERSION = '1.2.0';
+exports.FAMILY_CONTRACT_VERSION = '1.3.0';
 exports.FAMILY_ORIGIN = 'https://quantumq1981.github.io';
 exports.FAMILY_APPS = ['bandleaderhq', 'chord-sheet-maker-pro', 'chord-sheet-maker', 'tab-translator-pro'];
 /** Each app's path on GitHub's own address, and anywhere else that serves the repositories side by side. */
@@ -202,7 +207,31 @@ function readChartEnvelope(raw) {
         if (parts.length)
             env.parts = parts;
     }
+    if (e.view === 'roadmap')
+        env.view = 'roadmap';
+    const gig = readGigSpot(e.gig);
+    if (gig)
+        env.gig = gig;
     return ok(env);
+}
+function readGigSpot(x) {
+    if (!isRecord(x))
+        return null;
+    const out = {};
+    for (const k of ['label', 'previous', 'next']) {
+        const v = oneLine(x[k]).slice(0, MAX_TITLE);
+        if (v)
+            out[k] = v;
+    }
+    for (const k of ['set', 'position']) {
+        const v = x[k];
+        if (typeof v === 'number' && Number.isInteger(v) && v > 0 && v < 1000)
+            out[k] = v;
+    }
+    const version = cleanId(x.version);
+    if (version)
+        out.version = version;
+    return Object.keys(out).length ? out : null;
 }
 function readDecodeEnvelope(raw) {
     const r = toRecord(raw, 'file');
@@ -405,6 +434,141 @@ function csmpnHeader(meta) {
         bpm && /^\d+(\.\d+)?$/.test(bpm) ? `Tempo: ${bpm}` : null,
         line('Style', meta.style),
     ].filter((l) => l !== null).join('\n') + '\n';
+}
+// ─── Live stores: what one app lets another READ ─────────────────────────────
+// An envelope is a copy, and copies go stale. Two things are read where they live instead, on the one origin:
+//   the hub's songs    `setlist_band_songs_v3_<band>`   written by Band Maverick Pro only
+//   the songs' forms   `csmp_forms_v1`                  written by Chord Sheet Maker Pro only (its Road Maps, in short)
+// One writer per store, so there is nothing to merge and nothing to overwrite. Readers never throw and never write.
+const HUB_SONGS_PREFIX = 'setlist_band_songs_v3_';
+const hubSongsKey = (bandId) => HUB_SONGS_PREFIX + bandId;
+exports.hubSongsKey = hubSongsKey;
+/** The fields of a song's arrangement notes, in the hub's own names. */
+exports.NOTE_FIELDS = ['intro_cue', 'form_harmony', 'transition_outro', 'general_notes', 'drums', 'keys', 'bass', 'guitar2', 'endingCue', 'global'];
+const MAX_NOTE = 20000;
+/** A song's `arrangement` (JSON of fields, or the plain text older songs have) as fields. */
+function readNoteFields(arrangement) {
+    let v = arrangement;
+    if (typeof v === 'string' && v.trim().startsWith('{')) {
+        try {
+            v = JSON.parse(v);
+        }
+        catch { /* plain text that starts with a brace */ }
+    }
+    const out = {};
+    if (typeof v === 'string') {
+        if (v.trim())
+            out.global = v.slice(0, MAX_NOTE);
+        return out;
+    }
+    if (!isRecord(v))
+        return out;
+    for (const f of exports.NOTE_FIELDS) {
+        const t = v[f];
+        if (typeof t === 'string' && t.trim())
+            out[f] = t.slice(0, MAX_NOTE);
+    }
+    return out;
+}
+/** One song out of the hub's stored list (localStorage string or parsed), or null when it isn't there. */
+function readHubSong(raw, songId) {
+    const list = parsed(raw);
+    if (!Array.isArray(list))
+        return null;
+    const s = list.find((x) => isRecord(x) && String(x.id) === songId);
+    if (!s)
+        return null;
+    const bpm = Number(s.bpm);
+    return {
+        id: songId, title: oneLine(s.title).slice(0, MAX_TITLE), artist: oneLine(s.artist).slice(0, MAX_TITLE), key: oneLine(s.key).slice(0, 16),
+        bpm: bpm >= 20 && bpm <= 400 ? bpm : null, style: oneLine(s.style).slice(0, 80), notes: readNoteFields(s.arrangement),
+    };
+}
+exports.FORMS_KEY = 'csmp_forms_v1';
+const refKey = (ref) => `${ref.bandId}/${ref.songId}`;
+function readFormView(x) {
+    const sections = [];
+    for (const s of Array.isArray(x.sections) ? x.sections.slice(0, 100) : []) {
+        if (!isRecord(s))
+            continue;
+        const id = cleanId(s.id), name = oneLine(s.name).slice(0, 80);
+        if (!id || !name || typeof s.bars !== 'number' || !Number.isInteger(s.bars) || s.bars < 1 || s.bars > 2000)
+            continue;
+        const out = { id, name, bars: s.bars };
+        if (s.guess === true)
+            out.guess = true;
+        for (const [k, max] of [['type', 32], ['chords', 400], ['badge', 120]]) {
+            const v = oneLine(s[k]).slice(0, max);
+            if (v)
+                out[k] = v;
+        }
+        const cues = [];
+        for (const c of Array.isArray(s.cues) ? s.cues.slice(0, 40) : []) {
+            const text = isRecord(c) ? oneLine(c.text).slice(0, 200) : '';
+            if (!isRecord(c) || !text)
+                continue;
+            cues.push(typeof c.bar === 'number' && c.bar > 0 ? { bar: Math.floor(c.bar), text } : { text });
+        }
+        if (cues.length)
+            out.cues = cues;
+        sections.push(out);
+    }
+    if (!sections.length)
+        return null;
+    const view = { sections };
+    for (const [k, max] of [['key', 16], ['time', 8], ['countOff', 120], ['ending', 120]]) {
+        const v = oneLine(x[k]).slice(0, max);
+        if (v)
+            view[k] = v;
+    }
+    for (const k of ['bpm', 'seconds']) {
+        const v = x[k];
+        if (typeof v === 'number' && Number.isFinite(v) && v > 0)
+            view[k] = v;
+    }
+    return view;
+}
+/** Every published form, by `<bandId>/<songId>`. A damaged one is left out. */
+function readSongForms(raw) {
+    const d = parsed(raw);
+    const out = {};
+    if (!isRecord(d) || d.v !== 1 || !isRecord(d.songs))
+        return out;
+    for (const [key, x] of Object.entries(d.songs)) {
+        const view = isRecord(x) ? readFormView(x) : null;
+        if (!view || !isRecord(x) || !/^[^/]+\/.+$/.test(key))
+            continue;
+        const versions = [];
+        for (const v of Array.isArray(x.versions) ? x.versions.slice(0, 60) : []) {
+            const vv = isRecord(v) ? readFormView(v) : null;
+            const id = isRecord(v) ? cleanId(v.id) : '', label = isRecord(v) ? oneLine(v.label).slice(0, 80) : '';
+            if (vv && id && label)
+                versions.push({ id, label, ...vv });
+        }
+        out[key] = { title: oneLine(x.title).slice(0, MAX_TITLE), updated: oneLine(x.updated).slice(0, 40), ...view, versions };
+    }
+    return out;
+}
+function songFormFor(forms, ref) {
+    return (ref && Object.prototype.hasOwnProperty.call(forms, refKey(ref)) && forms[refKey(ref)]) || null;
+}
+/** The store with one song's form put in (or taken out, with null): the string to write under FORMS_KEY. */
+function putSongForm(raw, ref, form) {
+    const songs = readSongForms(raw);
+    delete songs[refKey(ref)];
+    if (form)
+        Object.assign(songs, readSongForms({ v: 1, songs: { [refKey(ref)]: form } }));
+    return JSON.stringify({ v: 1, songs });
+}
+function parsed(raw) {
+    if (typeof raw !== 'string')
+        return raw;
+    try {
+        return JSON.parse(raw);
+    }
+    catch {
+        return null;
+    }
 }
 // ─── Bytes ───────────────────────────────────────────────────────────────────
 /** Base64 of bytes, in 32 KB chunks (call-stack safe on iOS). */

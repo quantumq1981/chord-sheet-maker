@@ -268,6 +268,38 @@ describe('the two addresses', () => {
   });
 });
 
+describe('live stores', () => {
+  const songs = [{ id: 's1', title: 'Peg', artist: 'Steely Dan', key: 'G', bpm: '117', style: 'funk', arrangement: '{"drums":"Half-time shuffle","junk":"x","keys":7}' }, { id: 's2', title: 'Old', arrangement: 'Plain words' }];
+  it('reads one hub song, with its notes by field, and nothing it does not know', () => {
+    expect(FC.hubSongsKey('b1')).toBe('setlist_band_songs_v3_b1');
+    expect(FC.readHubSong(JSON.stringify(songs), 's1')).toEqual({ id: 's1', title: 'Peg', artist: 'Steely Dan', key: 'G', bpm: 117, style: 'funk', notes: { drums: 'Half-time shuffle' } });
+    expect(FC.readHubSong(songs, 's2')).toMatchObject({ bpm: null, notes: { global: 'Plain words' } });
+    for (const raw of [null, '', '{', '{}', '[null]']) expect(FC.readHubSong(raw, 's1')).toBeNull();
+  });
+  const form = { title: 'Peg', updated: 'now', bpm: 117, sections: [{ id: 'V1', name: 'Verse', bars: 16, cues: [{ bar: 8, text: 'STOP' }] }], versions: [{ id: 'v', label: 'Wedding', sections: [{ id: 'V1', name: 'Verse', bars: 8, badge: 'CUT' }] }] };
+  it('puts a song’s form in, reads it back by its reference, and takes it out', () => {
+    const one = FC.putSongForm(null, HUB, form);
+    const both = FC.putSongForm(one, { bandId: 'b', songId: 'other' }, form);
+    expect(FC.songFormFor(FC.readSongForms(both), HUB)).toEqual(form);
+    expect(Object.keys(FC.readSongForms(FC.putSongForm(both, HUB, null)))).toEqual(['b/other']);
+    expect(FC.songFormFor(FC.readSongForms(both), null)).toBeNull();
+    expect(FC.songFormFor({}, { bandId: 'constructor', songId: 'x' })).toBeNull();
+  });
+  it('leaves out damaged forms, sections and versions, and keeps the rest', () => {
+    const raw = { v: 1, songs: { 'b/1': { ...form, sections: [null, { id: 'X', name: 'X', bars: 0 }, form.sections[0]], versions: [{ id: 'v' }] }, 'b/2': { sections: [] }, bad: form } };
+    const got = FC.readSongForms(raw);
+    expect(Object.keys(got)).toEqual(['b/1']);
+    expect(got['b/1']).toEqual({ ...form, versions: [] });
+    for (const x of [null, '{', [], { v: 2, songs: {} }]) expect(FC.readSongForms(x)).toEqual({});
+  });
+  it('a chart envelope may ask for the Road Map and say where the song sits', () => {
+    const r = FC.buildChartEnvelope({ title: 'Peg', formats: { csmpn: 'Title: Peg' }, view: 'roadmap', gig: { set: 1, position: 3, next: ' Aja ', version: 'v' } }, { source: 'bandleaderhq', now: NOW, hub: HUB });
+    expect(r.ok && r.value).toMatchObject({ view: 'roadmap', gig: { set: 1, position: 3, next: 'Aja', version: 'v' } });
+    const bad = FC.readChartEnvelope({ v: 1, formats: { csmpn: '| C |' }, view: 'other', gig: { set: -1, next: 5 } });
+    expect(bad.ok && [bad.value.view, bad.value.gig]).toEqual([undefined, { next: '5' }]);
+  });
+});
+
 describe('generated vendor copy of the inbox', () => {
   const read = (...p: string[]) => readFileSync(join(__dirname, '..', ...p), 'utf8');
   const contractJs = read('vendor', 'family-contract.js');
