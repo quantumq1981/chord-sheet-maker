@@ -1,5 +1,5 @@
 /* band-notes.js — GENERATED from chord-sheet-maker src/family/bandNotes.ts. Do not edit.
- * family-contract-stamp: version=1.3.0; src-sha256=432f4d22d182fe28a8cac3231959004e52da05a4bb09cd75ee23bac99ca95756; body-sha256=3d5c03f6d5b1c72332706d672c81b579d5cc974155de39f9c7a79c3cac914031
+ * family-contract-stamp: version=1.3.0; src-sha256=1f19c864b30d74945cdc7b3e4ed0bd6836dde368ed6f91b3dd7bcdb743fece0c; body-sha256=12ce58e001a109146c2259f1b993dd0d49292b66b01f2d44c6d75b9d6bfc6509
  */
 'use strict';
 (function (root, factory) {
@@ -16,7 +16,7 @@
 // Rules this file keeps:
 // - Pure: no DOM, no storage, nothing thrown at a caller.
 // - The words are the owner's. An idea is placed whole or not at all; one whose section can't be told, or isn't in
-//   the form, is listed for the whole song. Nothing is dropped except an exact repeat.
+//   the form, is listed for the whole song. Nothing is dropped except an exact repeat, or a length the form already shows.
 // - A bar count nobody wrote is null, and chords worked out from a phrase like "12-bar blues" are marked `guess`.
 //
 // Vendored like familyContract.ts (vendor/band-notes.js, after family-contract.js): change it here, regenerate, copy.
@@ -231,6 +231,20 @@ function arrowForm(line) {
     const of = lead && /"([^"]{2,60})"/.exec(lead[1]);
     return of ? { ...form, of: of[1] } : form;
 }
+/** "Verse 1: 16 bars", "Chorus (8 bars) x2", "Outro - 4 bars": a section and its length, and nothing else. */
+const LISTED = /^([A-Za-z][A-Za-z0-9 '-]{2,30}?)\s*[:(\u2013-]?\s*(\d{1,3})[\s-]*bars?\)?\s*(?:x\s*\d|\d\s*x)?[.\s]*$/i;
+const listed = (text) => {
+    const m = LISTED.exec(text.trim());
+    return m && sectionKind(m[1]) && !/\b(?:for|the|then|in|on|at|after|before|of|to)\b/i.test(m[1]) ? piece(text.replace(/\s*[:\u2013]\s*|\s+-\s+/, ' ')) : [];
+};
+/** Lines, or parts of one line, that each give a section and its bars. Two at least; what stands between them is prose. */
+function listedForm(text) {
+    const found = linesOf(text).reduce((a, l) => {
+        const parts = l.text.split(/\s*[,;]\s*/).map(listed);
+        return parts.every((p) => p.length) ? a.concat(parts) : a;
+    }, []);
+    return found.length > 1 ? { sections: found.reduce((a, p) => a.concat(p), []).slice(0, 60) } : null;
+}
 const CELL = '(?:[#b]?(?:VII|VI|IV|V|III|II|I|vii|vi|iv|v|iii|ii|i)m?(?:maj)?\\d*|[A-G][#b]?(?:maj|min|m|dim)?\\d*)';
 const GRID = new RegExp(`${CELL}(?:\\s*[-|](?:\\s*[-|])*\\s*${CELL}(?![\\w#]))+`, 'g');
 /** "16-bar minor blues:" over a grid "i - iv - i - i | …", or a plain "12-bar blues". */
@@ -289,10 +303,15 @@ function headedForm(text) {
         }),
     };
 }
-/** The key named in prose, or null. */
+/** The key the notes give this song, or null. The key of the original record, or of the song they go into, isn't it. */
 function saidKey(text) {
-    const m = /\b(?:key of|same key \(|blues in)\s*([A-G][#b]?)(?![a-z#])\s*(minor\b)?/.exec(text);
-    return m ? m[1] + (m[2] ? 'm' : '') : null;
+    const re = /\b(?:key of|same key \(|blues in)\s*([A-G][#b]?)(?![a-z#])\s*(minor\b)?/g;
+    for (let m = re.exec(text); m; m = re.exec(text)) {
+        const before = text.slice(0, m.index).split(/[.\n]/).pop() || '';
+        if (!/\boriginal(?:ly)?\b|\bsegues?\b|\btransition(?:s|ing)?\b/i.test(before))
+            return m[1] + (m[2] ? 'm' : '');
+    }
+    return null;
 }
 // ─── Reading ─────────────────────────────────────────────────────────────────
 const ORDER = ['intro_cue', 'form_harmony', 'transition_outro', 'general_notes', 'drums', 'bass', 'keys', 'guitar2', 'endingCue', 'global'];
@@ -311,7 +330,7 @@ function readNotes(fields, opts = {}) {
             continue;
         texts.push(text);
         if (field === 'form_harmony' || field === 'global' || field === 'general_notes')
-            form = form || headedForm(text) || linesOf(text).reduce((f, l) => f || arrowForm(l.text), null) || bluesForm(text, opts.key || saidKey(text));
+            form = form || headedForm(text) || linesOf(text).reduce((f, l) => f || arrowForm(l.text), null) || listedForm(text) || bluesForm(text, opts.key || saidKey(text));
         const home = field === 'intro_cue' ? { at: 'start' } : field === 'transition_outro' || field === 'endingCue' ? { at: 'end' } : null;
         let heading = { where: null };
         let lead = null; // "During the solos:" speaks for the bullets under it
@@ -380,6 +399,10 @@ function placeNotes(ideas, sections) {
             if (!hits.length && !idea.kind && idea.bar && sections.length === 1)
                 hits = [0];
         }
+        // "Verse 1: 16 bars" on a verse of sixteen says nothing new; where the form has another length, it stays to be seen
+        const said = idea.label ? undefined : listed(idea.text)[0];
+        if (said && hits.length && hits.every((i) => sections[i].bars === said.bars))
+            continue;
         if (hits.length)
             hits.forEach((i) => out.sections[i].push(idea));
         else

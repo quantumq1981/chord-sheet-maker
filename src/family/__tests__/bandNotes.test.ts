@@ -83,6 +83,26 @@ describe('the form, where the notes spell it out', () => {
       { name: 'Chorus', bars: 8 },
     ]);
   });
+  it('the key of the original, or of the next song, is not this song\u2019s', () => {
+    const key = (t: string) => BN.readNotes({ general_notes: t }).key;
+    expect(key('Originally in the key of G. Transposed down to F.')).toBeNull();
+    expect(key('Guitar transitions into the next one in the key of E.')).toBeNull();
+    expect(key('The original is in the key of G.\nWe play it in the key of A minor.')).toBe('Am');
+  });
+  it('sections listed with their bars', () => {
+    const want = [{ name: 'Intro', bars: 4 }, { name: 'Verse 1', bars: 16 }, { name: 'Chorus', bars: 8 }, { name: 'Chorus', bars: 8 }];
+    expect(sections('Intro: 4 bars\nDrums stay on the hat.\nVerse 1: 16 bars\nChorus (8 bars) x2')).toEqual(want);
+    expect(sections('Intro 4 bars, Verse 1 - 16 bars, Chorus: 8 bars x2.')).toEqual(want);
+    expect(sections('Verse: 16 bars')).toBeNull();
+    expect(sections('Solo for 8 bars, then watch the bridge for 4 bars.\nAfter the intro, 4 bars of drums.')).toBeNull();
+  });
+  it('a listed length is a note only where the form has another', () => {
+    const { ideas } = BN.readNotes({ form_harmony: 'Intro: 4 bars\nVerse 1: 16 bars' });
+    const at = (bars: number) => BN.placeNotes(ideas, [{ name: 'Intro', bars: 4 }, { name: 'Verse 1', bars }]);
+    expect(at(16)).toEqual({ sections: [[], []], whole: [] });
+    expect(at(12).sections[1].map((i) => i.text)).toEqual(['Verse 1: 16 bars']);
+    expect(BN.placeNotes(ideas, []).whole).toHaveLength(2);
+  });
   it('prose is not a form', () => expect(sections('Exactly like the record. Watch the bridge.')).toBeNull());
   it('typed: counts, repeats and numbered verses', () => {
     expect(BN.readForm('Intro 4, Verse 1 16 -> 8-bar chorus x2; Verse 2, Outro 4')!.sections.map((s) => [s.name, s.bars])).toEqual(

@@ -7,7 +7,7 @@
 // Rules this file keeps:
 // - Pure: no DOM, no storage, nothing thrown at a caller.
 // - The words are the owner's. An idea is placed whole or not at all; one whose section can't be told, or isn't in
-//   the form, is listed for the whole song. Nothing is dropped except an exact repeat.
+//   the form, is listed for the whole song. Nothing is dropped except an exact repeat, or a length the form already shows.
 // - A bar count nobody wrote is null, and chords worked out from a phrase like "12-bar blues" are marked `guess`.
 //
 // Vendored like familyContract.ts (vendor/band-notes.js, after family-contract.js): change it here, regenerate, copy.
@@ -256,6 +256,22 @@ function arrowForm(line: string): NotedForm | null {
   return of ? { ...form, of: of[1] } : form;
 }
 
+/** "Verse 1: 16 bars", "Chorus (8 bars) x2", "Outro - 4 bars": a section and its length, and nothing else. */
+const LISTED = /^([A-Za-z][A-Za-z0-9 '-]{2,30}?)\s*[:(\u2013-]?\s*(\d{1,3})[\s-]*bars?\)?\s*(?:x\s*\d|\d\s*x)?[.\s]*$/i;
+const listed = (text: string): NotedSection[] => {
+  const m = LISTED.exec(text.trim());
+  return m && sectionKind(m[1]) && !/\b(?:for|the|then|in|on|at|after|before|of|to)\b/i.test(m[1]) ? piece(text.replace(/\s*[:\u2013]\s*|\s+-\s+/, ' ')) : [];
+};
+
+/** Lines, or parts of one line, that each give a section and its bars. Two at least; what stands between them is prose. */
+function listedForm(text: string): NotedForm | null {
+  const found = linesOf(text).reduce<NotedSection[][]>((a, l) => {
+    const parts = l.text.split(/\s*[,;]\s*/).map(listed);
+    return parts.every((p) => p.length) ? a.concat(parts) : a;
+  }, []);
+  return found.length > 1 ? { sections: found.reduce((a, p) => a.concat(p), []).slice(0, 60) } : null;
+}
+
 const CELL = '(?:[#b]?(?:VII|VI|IV|V|III|II|I|vii|vi|iv|v|iii|ii|i)m?(?:maj)?\\d*|[A-G][#b]?(?:maj|min|m|dim)?\\d*)';
 const GRID = new RegExp(`${CELL}(?:\\s*[-|](?:\\s*[-|])*\\s*${CELL}(?![\\w#]))+`, 'g');
 
@@ -311,10 +327,14 @@ function headedForm(text: string): NotedForm | null {
   };
 }
 
-/** The key named in prose, or null. */
+/** The key the notes give this song, or null. The key of the original record, or of the song they go into, isn't it. */
 function saidKey(text: string): string | null {
-  const m = /\b(?:key of|same key \(|blues in)\s*([A-G][#b]?)(?![a-z#])\s*(minor\b)?/.exec(text);
-  return m ? m[1] + (m[2] ? 'm' : '') : null;
+  const re = /\b(?:key of|same key \(|blues in)\s*([A-G][#b]?)(?![a-z#])\s*(minor\b)?/g;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const before = text.slice(0, m.index).split(/[.\n]/).pop() || '';
+    if (!/\boriginal(?:ly)?\b|\bsegues?\b|\btransition(?:s|ing)?\b/i.test(before)) return m[1] + (m[2] ? 'm' : '');
+  }
+  return null;
 }
 
 // ─── Reading ─────────────────────────────────────────────────────────────────
@@ -334,7 +354,7 @@ export function readNotes(fields: NoteFields, opts: { key?: string | null; clean
     if (!text) continue;
     texts.push(text);
     if (field === 'form_harmony' || field === 'global' || field === 'general_notes')
-      form = form || headedForm(text) || linesOf(text).reduce<NotedForm | null>((f, l) => f || arrowForm(l.text), null) || bluesForm(text, opts.key || saidKey(text));
+      form = form || headedForm(text) || linesOf(text).reduce<NotedForm | null>((f, l) => f || arrowForm(l.text), null) || listedForm(text) || bluesForm(text, opts.key || saidKey(text));
 
     const home: Where | null = field === 'intro_cue' ? { at: 'start' } : field === 'transition_outro' || field === 'endingCue' ? { at: 'end' } : null;
     let heading: { where: Where | null; under?: string } = { where: null };
@@ -384,7 +404,7 @@ export function readNotes(fields: NoteFields, opts: { key?: string | null; clean
 export interface PlacedNotes { sections: NoteIdea[][]; whole: NoteIdea[] }
 
 /** Each idea on the section it speaks of; the rest under `whole`. `type` is the form's own kind, when it has one. */
-export function placeNotes(ideas: NoteIdea[], sections: { name: string; type?: string | null; bars?: number }[]): PlacedNotes {
+export function placeNotes(ideas: NoteIdea[], sections: { name: string; type?: string | null; bars?: number | null }[]): PlacedNotes {
   const out: PlacedNotes = { sections: sections.map(() => []), whole: [] };
   const kinds = sections.map((s) => s.type || sectionKind(s.name));
   for (const idea of ideas) {
@@ -399,6 +419,9 @@ export function placeNotes(ideas: NoteIdea[], sections: { name: string; type?: s
       } else if (idea.under) hits = sections.reduce<number[]>((a, s, i) => (same(s.name) === same(idea.under || '') ? a.concat(i) : a), []);
       if (!hits.length && !idea.kind && idea.bar && sections.length === 1) hits = [0];
     }
+    // "Verse 1: 16 bars" on a verse of sixteen says nothing new; where the form has another length, it stays to be seen
+    const said = idea.label ? undefined : listed(idea.text)[0];
+    if (said && hits.length && hits.every((i) => sections[i].bars === said.bars)) continue;
     if (hits.length) hits.forEach((i) => out.sections[i].push(idea));
     else out.whole.push(idea);
   }
