@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Build the vendorable plain-JS copies of src/family/familyContract.ts and familyInbox.ts.
+// Build the vendorable plain-JS copies of src/family/familyContract.ts, familyInbox.ts and bandNotes.ts.
 //
-//   node scripts/build-family-contract.mjs          write src/family/vendor/{family-contract,family-inbox}.js
+//   node scripts/build-family-contract.mjs          write src/family/vendor/{family-contract,family-inbox,band-notes}.js
 //   node scripts/build-family-contract.mjs --check  exit 1 if a committed copy is stale
 //
-// Each output is a UMD file (no imports): `window.FamilyContract` / `window.FamilyInbox` in a browser (the
+// Each output is a UMD file (no imports): `window.FamilyContract` / `window.FamilyInbox` / `window.BandNotes` in a browser (the
 // contract's script first), `module.exports` in Node. It carries a stamp with the sha256 of the TypeScript source and
 // of its own body, so a vendored copy in another repo can prove it is unedited (its test re-hashes the body) and say
 // which source it came from.
@@ -57,11 +57,17 @@ export const buildFamilyInbox = (source, contract) =>
   umd({ source, from: 'familyInbox.ts', global: 'FamilyInbox', out: 'family-inbox.js', version: versionOf(contract),
     needs: { global: 'FamilyContract', file: 'family-contract.js' } });
 
+/** Band notes read as music; needs the contract for a chart's header. */
+export const buildBandNotes = (source, contract) =>
+  umd({ source, from: 'bandNotes.ts', global: 'BandNotes', out: 'band-notes.js', version: versionOf(contract),
+    needs: { global: 'FamilyContract', file: 'family-contract.js' } });
+
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isMain) {
   const read = (f) => readFileSync(join(DIR, f), 'utf8');
   const contract = read('familyContract.ts');
-  const outputs = { 'family-contract.js': buildFamilyContract(contract), 'family-inbox.js': buildFamilyInbox(read('familyInbox.ts'), contract) };
+  const outputs = { 'family-contract.js': buildFamilyContract(contract), 'family-inbox.js': buildFamilyInbox(read('familyInbox.ts'), contract),
+    'band-notes.js': buildBandNotes(read('bandNotes.ts'), contract) };
   let stale = false;
   for (const [file, text] of Object.entries(outputs)) {
     const at = join(DIR, 'vendor', file);

@@ -381,5 +381,23 @@ format, name, role?, text? | b64? | file? }] }`. `file` names an entry of `files
 
 ---
 
+## Live stores — the song's notes and its form (contract 1.3.0, 2026-12-31)
+
+An envelope is a copy, and a copy goes stale. A song's arrangement notes and its Road Map have to agree at any moment, so they are not sent back and
+forth: each app **reads the other's store where it lives**, on the one origin.
+
+| Store (localStorage) | Only writer | Readers | In the contract |
+|---|---|---|---|
+| `setlist_band_songs_v3_<bandId>`: the songs, with their notes | Band Maverick Pro | Chord Sheet Maker Pro's Road Map | `hubSongsKey`, `readHubSong` |
+| `csmp_forms_v1`: each hub song's form and its versions, in short | Chord Sheet Maker Pro | Band Maverick Pro (Advance view, Stage Mode, Arrangement Guide) | `FORMS_KEY`, `readSongForms`, `songFormFor`, `putSongForm` |
+
+- **One writer per store.** Never write the other's: there is nothing to merge because nothing is written twice. A `storage` event tells an open tab of a change.
+- Forms are filed under the song reference, `<bandId>/<songId>`. No reference, no form published.
+- `bandNotes.ts` (vendored as `band-notes.js`, after `family-contract.js`) reads the notes as music: which section each idea belongs to, the form where
+  the notes spell it out, what disagrees with the song's own key and tempo, and which song a segue goes to. **Both apps run it on the notes as they are
+  now**; its result is never stored. An idea it can't place is listed for the whole song, never dropped.
+- Opening it: a `csm:handoff:v1` chart envelope with `view: 'roadmap'`, the `hub` reference, and optionally `gig` (`label`, `set`, `position`, `previous`,
+  `next`, `version`). The Road Map already kept for that song wins over the chart in the envelope. An older receiver just opens the chart.
+
 ## Versioning
 The key is suffixed `:v1` and the envelope carries `v: 1`. Any breaking change to the schema bumps both (`csm:handoff:v2` / `ttp:decode:v2` / `csm:lyrics:v2` / `csm:edit:v2`), so an old sender and new receiver never silently misinterpret a payload. **Additive, optional fields** that an old receiver can safely ignore (`parts[]`, the `Tempo Map:` header) do **not** bump the version.

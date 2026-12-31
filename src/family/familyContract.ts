@@ -20,7 +20,7 @@
 // (src/family/vendor/family-contract.js, with a sha256 stamp). Change it here, regenerate, copy the
 // generated file — never edit a vendored copy.
 
-export const FAMILY_CONTRACT_VERSION = '1.2.0';
+export const FAMILY_CONTRACT_VERSION = '1.3.0';
 
 export const FAMILY_ORIGIN = 'https://quantumq1981.github.io';
 
@@ -172,6 +172,23 @@ export interface ChartEnvelope extends EnvelopeBase {
   enharmonic?: string;
   formats: ChartFormats;
   parts?: ChartPart[];
+  /** 'roadmap' = open the song's Road Map (Perform) instead of the chart. A receiver that doesn't know it opens the chart. */
+  view?: 'roadmap';
+  /** Where the song sits in the set list it was opened from. */
+  gig?: GigSpot;
+}
+
+/** One song's place in a set list. Everything is optional: a song opened from the library has none. */
+export interface GigSpot {
+  /** The gig or band, for a new version's name. */
+  label?: string;
+  /** 1-based. */
+  set?: number;
+  position?: number;
+  previous?: string;
+  next?: string;
+  /** The Road Map version chosen for this gig (SongForm.versions[].id). */
+  version?: string;
 }
 
 export type DecodeIntent = 'link' | 'scan';
@@ -294,7 +311,26 @@ export function readChartEnvelope(raw: unknown): ReadResult<ChartEnvelope> {
     }
     if (parts.length) env.parts = parts;
   }
+  if (e.view === 'roadmap') env.view = 'roadmap';
+  const gig = readGigSpot(e.gig);
+  if (gig) env.gig = gig;
   return ok(env);
+}
+
+function readGigSpot(x: unknown): GigSpot | null {
+  if (!isRecord(x)) return null;
+  const out: GigSpot = {};
+  for (const k of ['label', 'previous', 'next'] as const) {
+    const v = oneLine(x[k]).slice(0, MAX_TITLE);
+    if (v) out[k] = v;
+  }
+  for (const k of ['set', 'position'] as const) {
+    const v = x[k];
+    if (typeof v === 'number' && Number.isInteger(v) && v > 0 && v < 1000) out[k] = v;
+  }
+  const version = cleanId(x.version);
+  if (version) out.version = version;
+  return Object.keys(out).length ? out : null;
 }
 
 export function readDecodeEnvelope(raw: unknown): ReadResult<DecodeEnvelope> {
@@ -431,7 +467,7 @@ function finish<C extends ChannelId>(channel: C, candidate: Record<string, unkno
 }
 
 export function buildChartEnvelope(
-  input: { title?: string; formats: ChartFormats; parts?: ChartPart[]; transposeSemitones?: number; enharmonic?: string },
+  input: { title?: string; formats: ChartFormats; parts?: ChartPart[]; view?: 'roadmap'; gig?: GigSpot; transposeSemitones?: number; enharmonic?: string },
   sender: SenderInfo,
 ): BuildResult<ChartEnvelope> {
   return finish('chart', { ...input }, sender);
@@ -508,6 +544,125 @@ export function csmpnHeader(meta: CsmpnMeta): string {
     bpm && /^\d+(\.\d+)?$/.test(bpm) ? `Tempo: ${bpm}` : null,
     line('Style', meta.style),
   ].filter((l): l is string => l !== null).join('\n') + '\n';
+}
+
+// ─── Live stores: what one app lets another READ ─────────────────────────────
+// An envelope is a copy, and copies go stale. Two things are read where they live instead, on the one origin:
+//   the hub's songs    `setlist_band_songs_v3_<band>`   written by Band Maverick Pro only
+//   the songs' forms   `csmp_forms_v1`                  written by Chord Sheet Maker Pro only (its Road Maps, in short)
+// One writer per store, so there is nothing to merge and nothing to overwrite. Readers never throw and never write.
+
+const HUB_SONGS_PREFIX = 'setlist_band_songs_v3_';
+export const hubSongsKey = (bandId: string): string => HUB_SONGS_PREFIX + bandId;
+
+/** The fields of a song's arrangement notes, in the hub's own names. */
+export const NOTE_FIELDS = ['intro_cue', 'form_harmony', 'transition_outro', 'general_notes', 'drums', 'keys', 'bass', 'guitar2', 'endingCue', 'global'] as const;
+export type NoteField = (typeof NOTE_FIELDS)[number];
+export type NoteFields = Partial<Record<NoteField, string>>;
+
+/** What another app may know of a hub song. */
+export interface HubSongCard { id: string; title: string; artist: string; key: string; bpm: number | null; style: string; notes: NoteFields }
+
+const MAX_NOTE = 20000;
+
+/** A song's `arrangement` (JSON of fields, or the plain text older songs have) as fields. */
+export function readNoteFields(arrangement: unknown): NoteFields {
+  let v: unknown = arrangement;
+  if (typeof v === 'string' && v.trim().startsWith('{')) {
+    try { v = JSON.parse(v); } catch { /* plain text that starts with a brace */ }
+  }
+  const out: NoteFields = {};
+  if (typeof v === 'string') { if (v.trim()) out.global = v.slice(0, MAX_NOTE); return out; }
+  if (!isRecord(v)) return out;
+  for (const f of NOTE_FIELDS) {
+    const t = v[f];
+    if (typeof t === 'string' && t.trim()) out[f] = t.slice(0, MAX_NOTE);
+  }
+  return out;
+}
+
+/** One song out of the hub's stored list (localStorage string or parsed), or null when it isn't there. */
+export function readHubSong(raw: unknown, songId: string): HubSongCard | null {
+  const list = parsed(raw);
+  if (!Array.isArray(list)) return null;
+  const s = list.find((x) => isRecord(x) && String(x.id) === songId) as Record<string, unknown> | undefined;
+  if (!s) return null;
+  const bpm = Number(s.bpm);
+  return {
+    id: songId, title: oneLine(s.title).slice(0, MAX_TITLE), artist: oneLine(s.artist).slice(0, MAX_TITLE), key: oneLine(s.key).slice(0, 16),
+    bpm: bpm >= 20 && bpm <= 400 ? bpm : null, style: oneLine(s.style).slice(0, 80), notes: readNoteFields(s.arrangement),
+  };
+}
+
+export const FORMS_KEY = 'csmp_forms_v1';
+
+/** One section as it is played. `guess` = the bar count was not written anywhere. */
+export interface FormSection { id: string; name: string; type?: string; bars: number; guess?: boolean; chords?: string; cues?: { bar?: number; text: string }[]; badge?: string }
+export interface FormView { sections: FormSection[]; key?: string; bpm?: number; time?: string; seconds?: number; countOff?: string; ending?: string }
+/** A song's Road Map in short: its form, and the versions of it for a gig. */
+export interface SongForm extends FormView { title: string; updated: string; versions: (FormView & { id: string; label: string })[] }
+
+const refKey = (ref: { bandId: string; songId: string }) => `${ref.bandId}/${ref.songId}`;
+
+function readFormView(x: Record<string, unknown>): FormView | null {
+  const sections: FormSection[] = [];
+  for (const s of Array.isArray(x.sections) ? x.sections.slice(0, 100) : []) {
+    if (!isRecord(s)) continue;
+    const id = cleanId(s.id), name = oneLine(s.name).slice(0, 80);
+    if (!id || !name || typeof s.bars !== 'number' || !Number.isInteger(s.bars) || s.bars < 1 || s.bars > 2000) continue;
+    const out: FormSection = { id, name, bars: s.bars };
+    if (s.guess === true) out.guess = true;
+    for (const [k, max] of [['type', 32], ['chords', 400], ['badge', 120]] as const) { const v = oneLine(s[k]).slice(0, max); if (v) out[k] = v; }
+    const cues: { bar?: number; text: string }[] = [];
+    for (const c of Array.isArray(s.cues) ? s.cues.slice(0, 40) : []) {
+      const text = isRecord(c) ? oneLine(c.text).slice(0, 200) : '';
+      if (!isRecord(c) || !text) continue;
+      cues.push(typeof c.bar === 'number' && c.bar > 0 ? { bar: Math.floor(c.bar), text } : { text });
+    }
+    if (cues.length) out.cues = cues;
+    sections.push(out);
+  }
+  if (!sections.length) return null;
+  const view: FormView = { sections };
+  for (const [k, max] of [['key', 16], ['time', 8], ['countOff', 120], ['ending', 120]] as const) { const v = oneLine(x[k]).slice(0, max); if (v) view[k] = v; }
+  for (const k of ['bpm', 'seconds'] as const) { const v = x[k]; if (typeof v === 'number' && Number.isFinite(v) && v > 0) view[k] = v; }
+  return view;
+}
+
+/** Every published form, by `<bandId>/<songId>`. A damaged one is left out. */
+export function readSongForms(raw: unknown): Record<string, SongForm> {
+  const d = parsed(raw);
+  const out: Record<string, SongForm> = {};
+  if (!isRecord(d) || d.v !== 1 || !isRecord(d.songs)) return out;
+  for (const [key, x] of Object.entries(d.songs)) {
+    const view = isRecord(x) ? readFormView(x) : null;
+    if (!view || !isRecord(x) || !/^[^/]+\/.+$/.test(key)) continue;
+    const versions: SongForm['versions'] = [];
+    for (const v of Array.isArray(x.versions) ? x.versions.slice(0, 60) : []) {
+      const vv = isRecord(v) ? readFormView(v) : null;
+      const id = isRecord(v) ? cleanId(v.id) : '', label = isRecord(v) ? oneLine(v.label).slice(0, 80) : '';
+      if (vv && id && label) versions.push({ id, label, ...vv });
+    }
+    out[key] = { title: oneLine(x.title).slice(0, MAX_TITLE), updated: oneLine(x.updated).slice(0, 40), ...view, versions };
+  }
+  return out;
+}
+
+export function songFormFor(forms: Record<string, SongForm>, ref: { bandId: string; songId: string } | null): SongForm | null {
+  return (ref && Object.prototype.hasOwnProperty.call(forms, refKey(ref)) && forms[refKey(ref)]) || null;
+}
+
+/** The store with one song's form put in (or taken out, with null): the string to write under FORMS_KEY. */
+export function putSongForm(raw: unknown, ref: { bandId: string; songId: string }, form: SongForm | null): string {
+  const songs = readSongForms(raw);
+  delete songs[refKey(ref)];
+  if (form) Object.assign(songs, readSongForms({ v: 1, songs: { [refKey(ref)]: form } }));
+  return JSON.stringify({ v: 1, songs });
+}
+
+function parsed(raw: unknown): unknown {
+  if (typeof raw !== 'string') return raw;
+  try { return JSON.parse(raw); } catch { return null; }
 }
 
 // ─── Bytes ───────────────────────────────────────────────────────────────────

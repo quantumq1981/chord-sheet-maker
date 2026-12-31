@@ -1,6 +1,6 @@
 # CLAUDE.md — chord-sheet-maker
 
-Last updated: 2026-12-29 (family contract 1.2.0: short paths on bandmaverickpro.com, see `docs/HANDOFF-CONTRACT.md` → "Two addresses"; never write another app's path by hand, use `channelUrl`; before that 2026-12-28: Save to Band Maverick Pro; family contract 1.1.0 + the shared inbox back to Band Maverick Pro; startup: the big libraries load on demand, first page 1.6 MB → 150 KB; before that 2026-12-25: Practice audio rebuilt for sound quality: rendered ahead in a worker, the file itself at normal speed, exact pitch, limiter, waveform loops, speed trainer; before that 2026-12-23: Find free music in Practice audio, Practice audio in Chart; before that 2026-12-21: typed family contract `src/family/familyContract.ts`, vendored into Band Maverick Pro — the family hub; before that 2026-12-13: Read a page in TTP Scan — `ttp:decode:v1` intent "scan"; W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
+Last updated: 2026-12-31 (family contract 1.3.0: live stores + `band-notes.js`, last section; before that 2026-12-29: family contract 1.2.0: short paths on bandmaverickpro.com, see `docs/HANDOFF-CONTRACT.md` → "Two addresses"; never write another app's path by hand, use `channelUrl`; before that 2026-12-28: Save to Band Maverick Pro; family contract 1.1.0 + the shared inbox back to Band Maverick Pro; startup: the big libraries load on demand, first page 1.6 MB → 150 KB; before that 2026-12-25: Practice audio rebuilt for sound quality: rendered ahead in a worker, the file itself at normal speed, exact pitch, limiter, waveform loops, speed trainer; before that 2026-12-23: Find free music in Practice audio, Practice audio in Chart; before that 2026-12-21: typed family contract `src/family/familyContract.ts`, vendored into Band Maverick Pro — the family hub; before that 2026-12-13: Read a page in TTP Scan — `ttp:decode:v1` intent "scan"; W6 part 2 recorded audio → tab: Basic Pitch in a worker; W6 part 1 live mic; W5 Type chords + Ask)
 
 ---
 
@@ -1158,3 +1158,13 @@ From the owner's design fix list (checklist: `bandmaverickpro.com/docs/DESIGN-FI
 - **`shell/Masthead.tsx`**: app name + About (the suite list), on Open, Library and an empty Write; Chart and an open score keep the room for the music.
 - Open: "How it works" = Opens / Listens / Sends; the Audiveris panel is "Advanced: full notation from a scan", server warning first, one Run button.
 - AlphaTab's bar numbers are muted ink (its default red means an error in this family). Selected Write keys = tint + orange ring.
+
+## Family contract 1.3.0: a song's notes and its form, read live (2026-12-31)
+
+Spec: `docs/HANDOFF-CONTRACT.md` → "Live stores". Nothing changes in this app's screens; it only holds the source.
+- Band Maverick Pro writes a song's arrangement notes, Chord Sheet Maker Pro writes its form (`csmp_forms_v1`). **One writer per store**; the other
+  app reads it (`readHubSong`, `readSongForms`, `songFormFor`). The chart envelope gained `view: 'roadmap'` and `gig`.
+- **`src/family/bandNotes.ts`** reads band notes as music: which section each idea is about, and the form where the notes spell it out. Pure; an idea it
+  can't place is returned under `whole`, never dropped; a bar count nobody wrote is null. It reads a real band's shorthand, so test a new rule against
+  real notes, not only invented ones (**never commit the owner's notes**: the tests hold reworded ones).
+- `node scripts/build-family-contract.mjs` writes **three** vendored files now; load order contract, inbox, band-notes.
