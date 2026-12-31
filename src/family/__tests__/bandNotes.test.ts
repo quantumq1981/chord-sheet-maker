@@ -89,6 +89,25 @@ describe('the form, where the notes spell it out', () => {
     expect(key('Guitar transitions into the next one in the key of E.')).toBeNull();
     expect(key('The original is in the key of G.\nWe play it in the key of A minor.')).toBe('Am');
   });
+  it('the same words for another player, or under another heading, are another note', () => {
+    const drop = BN.readNotes({ drums: 'Lay out in verse 2.', bass: 'Lay out in verse 2.', global: 'Lay out in verse 2.' }).ideas;
+    expect(drop.map((i) => BN.ideaText(i))).toEqual(['Drums: Lay out in verse 2.', 'Bass: Lay out in verse 2.']);
+    const under = BN.readNotes({ global: 'VERSE\nHold back.\nCHORUS\nHold back.\nBRIDGE\nHold back.\nHold back.' }).ideas;
+    expect(under.map((i) => i.kind)).toEqual(['VERSE', 'CHORUS', 'BRIDGE']);
+  });
+  it('an instruction in capitals with nothing under it is kept', () => {
+    expect(BN.readNotes({ endingCue: 'STOP ON CUE' }).ideas).toEqual([{ field: 'endingCue', text: 'STOP ON CUE', at: 'end' }]);
+    expect(BN.readNotes({ drums: 'NO CYMBALS\nCHORUS\nRide bell.' }).ideas.map((i) => [i.label, i.text, i.kind])).toEqual([['Drums', 'NO CYMBALS', undefined], ['Drums', 'Ride bell.', 'CHORUS']]);
+    expect(BN.readNotes({ global: 'VERSE\nCHORUS\nLoud.' }).ideas.map((i) => i.text)).toEqual(['Loud.']);
+  });
+  it('a numbered heading speaks for that one section', () => {
+    const at = (text: string, names: string[]) => BN.placeNotes(BN.readNotes({ global: text }).ideas, names.map((name) => ({ name }))).sections.map((x) => x.length);
+    const song = ['Verse 1', 'Chorus', 'Verse 2', 'Chorus'];
+    expect(at('VERSE 2\nDrums only.', song)).toEqual([0, 0, 1, 0]);
+    expect(at('LAST CHORUS:\nEverybody in.', song)).toEqual([0, 0, 0, 1]);
+    expect(at('VERSES 1-2\nHold back.', song)).toEqual([1, 0, 1, 0]);
+    expect(at('VERSE 3\nDrums only.', ['Verse 1', 'Verse 3', 'Solo'])).toEqual([0, 1, 0]);
+  });
   it('sections listed with their bars', () => {
     const want = [{ name: 'Intro', bars: 4 }, { name: 'Verse 1', bars: 16 }, { name: 'Chorus', bars: 8 }, { name: 'Chorus', bars: 8 }];
     expect(sections('Intro: 4 bars\nDrums stay on the hat.\nVerse 1: 16 bars\nChorus (8 bars) x2')).toEqual(want);

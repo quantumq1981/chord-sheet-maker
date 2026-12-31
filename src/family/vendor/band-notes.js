@@ -1,5 +1,5 @@
 /* band-notes.js — GENERATED from chord-sheet-maker src/family/bandNotes.ts. Do not edit.
- * family-contract-stamp: version=1.3.0; src-sha256=1f19c864b30d74945cdc7b3e4ed0bd6836dde368ed6f91b3dd7bcdb743fece0c; body-sha256=12ce58e001a109146c2259f1b993dd0d49292b66b01f2d44c6d75b9d6bfc6509
+ * family-contract-stamp: version=1.3.0; src-sha256=37e463160abc42f83bd777402ec2eb0795575ab2e9ed928d20d510b1506ea42a; body-sha256=4727fb3e1cb16f450437de3d9f72927b3e0e777d6bd8cf021f0f9d54aa3beb07
  */
 'use strict';
 (function (root, factory) {
@@ -77,6 +77,8 @@ function mentions(text) {
     }
     return out.sort((a, b) => a.index - b.index);
 }
+/** "VERSE 2" is the second, "LAST CHORUS" the last. "VERSES 1-3" is no single one. */
+const headingNth = (text, kind) => /\d\s*(?:-|\u2013|&|,|\/|and|to)\s*\d/i.test(text) ? undefined : (mentions(text).find((m) => m.kind === kind) || {}).nth;
 const OPENS = /\bcold\b[^.]*\b(?:open|start)\b|\bcount[\s-]?(?:in|off)\b|\blead[\s-]?in\b|\bkicks? off\b/i;
 const CLOSES = /\b(?:final|last)\s+(?:\w+\s+)?bars?\b|^ends?\b|^ending\b/i;
 /** Where one sentence belongs. null = it doesn't say. */
@@ -318,7 +320,19 @@ const ORDER = ['intro_cue', 'form_harmony', 'transition_outro', 'general_notes',
 /** All the notes of a song, as ideas with a place. `clean` = the hub's own repair for text an old PDF damaged. */
 function readNotes(fields, opts = {}) {
     const ideas = [];
-    const seen = new Set();
+    const seen = new Map();
+    const place = (i) => [i.kind, i.nth, i.at, i.under && same(i.under)].filter(Boolean).join('/');
+    /** Adds an idea unless it was said already: the same words, for the same player and place, or for nobody and nowhere in particular. */
+    const add = (idea) => {
+        const id = same(idea.text);
+        if (!id)
+            return;
+        const said = seen.get(id) || [];
+        if (said.some((o) => (!idea.label || idea.label === o.label) && (!place(idea) || place(idea) === place(o))))
+            return;
+        seen.set(id, said.concat(idea));
+        ideas.push(idea);
+    };
     const texts = [];
     let form = null;
     for (const field of ORDER) {
@@ -334,10 +348,19 @@ function readNotes(fields, opts = {}) {
         const home = field === 'intro_cue' ? { at: 'start' } : field === 'transition_outro' || field === 'endingCue' ? { at: 'end' } : null;
         let heading = { where: null };
         let lead = null; // "During the solos:" speaks for the bullets under it
-        for (const line of linesOf(text)) {
+        const lines = linesOf(text);
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
             if (isHeading(line.text)) {
                 const kind = sectionKind(line.text);
-                heading = kind ? { where: kind === 'INTRO' ? { at: 'start' } : kind === 'OUTRO' ? { at: 'end' } : { kind } } : { where: null, under: headingName(line.text) };
+                // "STOP ON CUE" with nothing under it is an instruction in capitals, not a heading
+                const bare = i + 1 === lines.length || isHeading(lines[i + 1].text);
+                if (bare && !/:$/.test(line.text) && (!kind || line.text.split(' ').length > 3)) {
+                    add({ field, text: line.text, ...(FIELD_LABEL[field] ? { label: FIELD_LABEL[field] } : null), ...(whereOf(line.text) || home) });
+                    continue;
+                }
+                const nth = kind ? headingNth(line.text, kind) : undefined;
+                heading = kind ? { where: kind === 'INTRO' ? { at: 'start' } : kind === 'OUTRO' ? { at: 'end' } : nth ? { kind, nth } : { kind } } : { where: null, under: headingName(line.text) };
                 lead = null;
                 continue;
             }
@@ -357,12 +380,8 @@ function readNotes(fields, opts = {}) {
                     before = own;
                 if (/:$/.test(said) && own && own.kind)
                     lead = own;
-                const id = same(said);
-                if (!id || seen.has(id))
-                    continue;
-                seen.add(id);
                 const bar = /\bbars?\s*(\d{1,2})\b/i.exec(said);
-                ideas.push({
+                add({
                     field, text: said, ...(label ? { label } : null), ...(heading.under ? { under: heading.under } : null), ...where,
                     ...(bar ? { bar: Number(bar[1]) } : null),
                 });
@@ -378,8 +397,11 @@ function readNotes(fields, opts = {}) {
         straight: /\bstraight(?:,| 8ths?\b| eighths?\b| feel\b)/i.test(all),
     };
 }
+/** The number in a section's own name: "Verse 2" is 2, even where the form has no Verse 1. */
+const numberIn = (name) => Number((/\s(\d)$/.exec(name) || [])[1]) || 0;
 /** Each idea on the section it speaks of; the rest under `whole`. `type` is the form's own kind, when it has one. */
 function placeNotes(ideas, sections) {
+    var _a;
     const out = { sections: sections.map(() => []), whole: [] };
     const kinds = sections.map((s) => s.type || sectionKind(s.name));
     for (const idea of ideas) {
@@ -391,7 +413,7 @@ function placeNotes(ideas, sections) {
                 hits = [sections.length - 1];
             else if (idea.kind) {
                 const of = kinds.reduce((a, k, i) => (k === idea.kind ? a.concat(i) : a), []);
-                const nth = idea.nth === 'last' ? of[of.length - 1] : idea.nth ? of[idea.nth - 1] : undefined;
+                const nth = idea.nth === 'last' ? of[of.length - 1] : idea.nth ? (_a = of.find((i) => numberIn(sections[i].name) === idea.nth)) !== null && _a !== void 0 ? _a : of[idea.nth - 1] : undefined;
                 hits = idea.nth ? (nth === undefined ? [] : [nth]) : of;
             }
             else if (idea.under)

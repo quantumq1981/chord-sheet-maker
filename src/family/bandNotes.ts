@@ -97,6 +97,10 @@ function mentions(text: string): { kind: SectionKind; nth?: number | 'last'; ind
   return out.sort((a, b) => a.index - b.index);
 }
 
+/** "VERSE 2" is the second, "LAST CHORUS" the last. "VERSES 1-3" is no single one. */
+const headingNth = (text: string, kind: SectionKind): number | 'last' | undefined =>
+  /\d\s*(?:-|\u2013|&|,|\/|and|to)\s*\d/i.test(text) ? undefined : (mentions(text).find((m) => m.kind === kind) || {}).nth;
+
 const OPENS = /\bcold\b[^.]*\b(?:open|start)\b|\bcount[\s-]?(?:in|off)\b|\blead[\s-]?in\b|\bkicks? off\b/i;
 const CLOSES = /\b(?:final|last)\s+(?:\w+\s+)?bars?\b|^ends?\b|^ending\b/i;
 
@@ -344,7 +348,17 @@ const ORDER: NoteField[] = ['intro_cue', 'form_harmony', 'transition_outro', 'ge
 /** All the notes of a song, as ideas with a place. `clean` = the hub's own repair for text an old PDF damaged. */
 export function readNotes(fields: NoteFields, opts: { key?: string | null; clean?: (s: string) => string } = {}): BandNotesRead {
   const ideas: NoteIdea[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, NoteIdea[]>();
+  const place = (i: Partial<NoteIdea>) => [i.kind, i.nth, i.at, i.under && same(i.under)].filter(Boolean).join('/');
+  /** Adds an idea unless it was said already: the same words, for the same player and place, or for nobody and nowhere in particular. */
+  const add = (idea: NoteIdea): void => {
+    const id = same(idea.text);
+    if (!id) return;
+    const said = seen.get(id) || [];
+    if (said.some((o) => (!idea.label || idea.label === o.label) && (!place(idea) || place(idea) === place(o)))) return;
+    seen.set(id, said.concat(idea));
+    ideas.push(idea);
+  };
   const texts: string[] = [];
   let form: NotedForm | null = null;
   for (const field of ORDER) {
@@ -359,10 +373,19 @@ export function readNotes(fields: NoteFields, opts: { key?: string | null; clean
     const home: Where | null = field === 'intro_cue' ? { at: 'start' } : field === 'transition_outro' || field === 'endingCue' ? { at: 'end' } : null;
     let heading: { where: Where | null; under?: string } = { where: null };
     let lead: Where | null = null; // "During the solos:" speaks for the bullets under it
-    for (const line of linesOf(text)) {
+    const lines = linesOf(text);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
       if (isHeading(line.text)) {
         const kind = sectionKind(line.text);
-        heading = kind ? { where: kind === 'INTRO' ? { at: 'start' } : kind === 'OUTRO' ? { at: 'end' } : { kind } } : { where: null, under: headingName(line.text) };
+        // "STOP ON CUE" with nothing under it is an instruction in capitals, not a heading
+        const bare = i + 1 === lines.length || isHeading(lines[i + 1].text);
+        if (bare && !/:$/.test(line.text) && (!kind || line.text.split(' ').length > 3)) {
+          add({ field, text: line.text, ...(FIELD_LABEL[field] ? { label: FIELD_LABEL[field] } : null), ...(whereOf(line.text) || home) });
+          continue;
+        }
+        const nth = kind ? headingNth(line.text, kind) : undefined;
+        heading = kind ? { where: kind === 'INTRO' ? { at: 'start' } : kind === 'OUTRO' ? { at: 'end' } : nth ? { kind, nth } : { kind } } : { where: null, under: headingName(line.text) };
         lead = null;
         continue;
       }
@@ -378,11 +401,8 @@ export function readNotes(fields: NoteFields, opts: { key?: string | null; clean
         const where = heading.where && (!own || !own.nth) ? heading.where : home && (!own || home.at === 'end') ? (before && home.at !== 'end' ? before : home) : own || before || lead;
         if (own && own.kind) before = own;
         if (/:$/.test(said) && own && own.kind) lead = own;
-        const id = same(said);
-        if (!id || seen.has(id)) continue;
-        seen.add(id);
         const bar = /\bbars?\s*(\d{1,2})\b/i.exec(said);
-        ideas.push({
+        add({
           field, text: said, ...(label ? { label } : null), ...(heading.under ? { under: heading.under } : null), ...where,
           ...(bar ? { bar: Number(bar[1]) } : null),
         });
@@ -403,6 +423,9 @@ export function readNotes(fields: NoteFields, opts: { key?: string | null; clean
 
 export interface PlacedNotes { sections: NoteIdea[][]; whole: NoteIdea[] }
 
+/** The number in a section's own name: "Verse 2" is 2, even where the form has no Verse 1. */
+const numberIn = (name: string): number => Number((/\s(\d)$/.exec(name) || [])[1]) || 0;
+
 /** Each idea on the section it speaks of; the rest under `whole`. `type` is the form's own kind, when it has one. */
 export function placeNotes(ideas: NoteIdea[], sections: { name: string; type?: string | null; bars?: number | null }[]): PlacedNotes {
   const out: PlacedNotes = { sections: sections.map(() => []), whole: [] };
@@ -414,7 +437,7 @@ export function placeNotes(ideas: NoteIdea[], sections: { name: string; type?: s
       else if (idea.at === 'end') hits = [sections.length - 1];
       else if (idea.kind) {
         const of = kinds.reduce<number[]>((a, k, i) => (k === idea.kind ? a.concat(i) : a), []);
-        const nth = idea.nth === 'last' ? of[of.length - 1] : idea.nth ? of[idea.nth - 1] : undefined;
+        const nth = idea.nth === 'last' ? of[of.length - 1] : idea.nth ? of.find((i) => numberIn(sections[i].name) === idea.nth) ?? of[idea.nth - 1] : undefined;
         hits = idea.nth ? (nth === undefined ? [] : [nth]) : of;
       } else if (idea.under) hits = sections.reduce<number[]>((a, s, i) => (same(s.name) === same(idea.under || '') ? a.concat(i) : a), []);
       if (!hits.length && !idea.kind && idea.bar && sections.length === 1) hits = [0];
