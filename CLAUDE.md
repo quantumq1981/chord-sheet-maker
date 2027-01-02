@@ -78,7 +78,7 @@ slowdown; now 150 KB, 0.41 s**.
 - **`useOsmd`** makes one OSMD instance per container and draws only while the chart is on screen. Fixed with it: notation came back
   blank after the Tab view or a chord chart, and vanished when the phone was rotated on another place.
 - `editHandoff.ts` only reads the envelope now; `editSeed.ts` turns it into a score. Removed: 12 Guitar Pro tabs from `public/` (they were
-  served live; the only one without a copy in `src/` moved there), unused fonts and sound font, write-only state in App.
+  served live; the only one without a copy in `tests/fixtures/songs/` moved there), unused fonts and sound font, write-only state in App.
 - CI runs on pull requests; `deploy.yml` tests and builds again after the merge (not both on main).
 
 ## ▶ Phase W1 — the family shell (2026-12-02) — read first for UI work
@@ -124,7 +124,7 @@ Hand editing of tab, built as **our own model rendered through AlphaTex** (Alpha
   HIGHEST. Dead notes keep their fret as `fret.str{x}` (a bare `x.str` loses it). A tuplet with num = den (GP's 4:4)
   is no tuplet; others are `{tu n}` or `{tu (n d)}`. `\hideDynamics` is written (the model has no dynamics).
   A tied note's fret is rewritten by AlphaTab from its origin.
-- **Round trip:** every GP3/4/5/GP/GPX in `src/` → model → AlphaTex → AlphaTab → model: 63,494 beats, 1 differs (a tie
+- **Round trip:** every GP3/4/5/GP/GPX in `tests/fixtures/songs/` → model → AlphaTex → AlphaTab → model: 63,494 beats, 1 differs (a tie
   with nothing to tie to), and the second trip is exact (tested). Bends, slides, grace notes and string-less tracks
   are not editable yet and are reported, never silently dropped (second voices are carried since W2b part 1).
 - **UI `WritePlace.tsx`:** Write is in `BUILT_PLACES`; `currentPlace(appMode, choice)` (Write and Open work with no

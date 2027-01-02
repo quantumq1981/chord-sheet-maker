@@ -72,7 +72,7 @@ describe('voice 2 is carried, read-only', () => {
   test('the repo\'s scores keep their voice 2 through a round trip', () => {
     let carried = 0;
     for (const f of ['Steely Dan - Peg.gp4', 'Charlie Parker - Confirmation.gp', 'band-the_weight.gpx', 'boz-scaggs-lowdown.gpx']) {
-      const first = fromAlphaTab(loadScoreFromBytes(new Uint8Array(readFileSync(`src/${f}`)))).score;
+      const first = fromAlphaTab(loadScoreFromBytes(new Uint8Array(readFileSync(`tests/fixtures/songs/${f}`)))).score;
       const back = roundTrip(first);
       first.tracks.forEach((t, ti) => t.bars.forEach((b, bi) => {
         if (!b.voice2) return;

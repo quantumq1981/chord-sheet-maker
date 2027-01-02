@@ -205,8 +205,8 @@ test('Delete bar takes its marks; the repo\'s scores keep every mark through a r
   const s = setSection(band(), at(1), 'Verse').score;
   expect(deleteBar(s, at(1)).score.tracks[0].bars.some((b) => b.section)).toBe(false);
   const count = { key: 0, repeatStart: 0, repeatEnd: 0, endings: 0, section: 0, tempo: 0 };
-  for (const f of readdirSync('src').filter((x) => /\.(gp[345x]?)$/i.test(x))) {
-    const first = fromAlphaTab(loadScoreFromBytes(new Uint8Array(readFileSync(`src/${f}`)))).score;
+  for (const f of readdirSync('tests/fixtures/songs').filter((x) => /\.(gp[345x]?)$/i.test(x))) {
+    const first = fromAlphaTab(loadScoreFromBytes(new Uint8Array(readFileSync(`tests/fixtures/songs/${f}`)))).score;
     if (!first.tracks.length) continue;
     const back = roundTrip(first);
     expect(back.tempo, f).toBe(first.tempo);

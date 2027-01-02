@@ -10,8 +10,8 @@ import {
   scoreToMidiBytes,
 } from '../scoreExport';
 
-const srcDir = resolve(__dirname, '..', '..');
-const peg = () => new Uint8Array(readFileSync(resolve(srcDir, 'Steely Dan - Peg.gp4')));
+const songsDir = resolve(__dirname, '../../../tests/fixtures/songs');
+const peg = () => new Uint8Array(readFileSync(resolve(songsDir, 'Steely Dan - Peg.gp4')));
 const ascii = (b: Uint8Array, n: number) => String.fromCharCode(...b.slice(0, n));
 const barCount = (s: ReturnType<typeof loadScoreFromBytes>) => s.masterBars.length;
 

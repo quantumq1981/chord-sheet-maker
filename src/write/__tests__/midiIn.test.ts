@@ -184,12 +184,12 @@ describe('reading a MIDI file', () => {
 describe('the corpus through MIDI', () => {
   // Every GP file → AlphaTab's MIDI export → our import. The export plays repeats out, so
   // compare the first bars (before any repeat) of each pitched track that fits a guitar or bass.
-  const files = readdirSync('src').filter((f) => /\.(gp|gp3|gp4|gp5|gpx)$/i.test(f));
+  const files = readdirSync('tests/fixtures/songs').filter((f) => /\.(gp|gp3|gp4|gp5|gpx)$/i.test(f));
   test(`${files.length} files: pitches survive, every bar sums to its meter`, () => {
     let compared = 0;
     let same = 0;
     for (const f of files) {
-      const at = loadScoreFromBytes(new Uint8Array(readFileSync(`src/${f}`)));
+      const at = loadScoreFromBytes(new Uint8Array(readFileSync(`tests/fixtures/songs/${f}`)));
       const { score: original } = fromAlphaTab(at);
       const { score } = midiToEditScore(scoreToMidiBytes(at), { title: f });
       for (const t of score.tracks) for (const b of t.bars) expect(barTicks(b)).toBe(barCapacity(b.timeSig));

@@ -182,12 +182,12 @@ describe('AlphaTex', () => {
     expect(back.tracks[0].bars[0].beats[0]).toMatchObject({ dur: 4, notes: [{ string: 2, fret: 9 }] });
   });
   test('every score file in the repo round-trips through the model', () => {
-    const files = readdirSync('src').filter((f) => /\.(gp[345x]?)$/i.test(f));
+    const files = readdirSync('tests/fixtures/songs').filter((f) => /\.(gp[345x]?)$/i.test(f));
     expect(files.length).toBeGreaterThan(10);
     let total = 0;
     let same = 0;
     for (const f of files) {
-      const first = fromAlphaTab(loadScoreFromBytes(new Uint8Array(readFileSync(`src/${f}`))));
+      const first = fromAlphaTab(loadScoreFromBytes(new Uint8Array(readFileSync(`tests/fixtures/songs/${f}`))));
       const back = fromAlphaTab(alphaTexToScore(toAlphaTex(first.score)));
       expect(back.score.tracks.length, f).toBe(first.score.tracks.length);
       first.score.tracks.forEach((t, ti) => {
@@ -214,7 +214,7 @@ describe('AlphaTex', () => {
     expect(total).toBeGreaterThan(50000);
   }, 60_000); // whole-corpus test: ~5 s on CI runners, over vitest's 5 s default
   test('what editing leaves out is counted, not hidden', () => {
-    const r = fromAlphaTab(loadScoreFromBytes(new Uint8Array(readFileSync('src/Steely Dan - Peg.gp4'))));
+    const r = fromAlphaTab(loadScoreFromBytes(new Uint8Array(readFileSync('tests/fixtures/songs/Steely Dan - Peg.gp4'))));
     expect(r.dropped.tracks).toBe(1);
     expect(droppedSummary(r.dropped)).toMatch(/track without strings/);
     expect(droppedSummary({ tracks: 0, voiceNotes: 0, techniques: 0, graces: 0, durations: 0, tempoChanges: 0 })).toBe('');

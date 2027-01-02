@@ -12,7 +12,7 @@ import { editSeed } from '../editSeed';
 
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
 const env = (x: object) => JSON.stringify({ v: 1, source: 'tab-translator-pro', ...x });
-const peg = () => new Uint8Array(readFileSync('src/Steely Dan - Peg.gp4'));
+const peg = () => new Uint8Array(readFileSync('tests/fixtures/songs/Steely Dan - Peg.gp4'));
 const parse = (raw: string) => { const p = parseEditEnvelope(raw); if (!p.ok) throw new Error(p.error); return p.env; };
 
 describe('reading the envelope', () => {

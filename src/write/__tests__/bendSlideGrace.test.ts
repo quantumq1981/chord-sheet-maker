@@ -164,8 +164,8 @@ describe('tempo at a bar start', () => {
   });
   test('the corpus has one tempo change inside a bar, not 23', () => {
     let n = 0;
-    for (const f of readdirSync('src').filter((x) => /\.(gp[345x]?)$/i.test(x))) {
-      n += fromAlphaTab(loadScoreFromBytes(new Uint8Array(readFileSync(`src/${f}`)))).dropped.tempoChanges;
+    for (const f of readdirSync('tests/fixtures/songs').filter((x) => /\.(gp[345x]?)$/i.test(x))) {
+      n += fromAlphaTab(loadScoreFromBytes(new Uint8Array(readFileSync(`tests/fixtures/songs/${f}`)))).dropped.tempoChanges;
     }
     expect(n).toBe(1);
   }, 60_000);
@@ -323,7 +323,7 @@ describe('view: model beats ↔ AlphaTab beats', () => {
 });
 
 describe('corpus', () => {
-  const files = readdirSync('src').filter((f) => /\.(gp[345x]?)$/i.test(f));
+  const files = readdirSync('tests/fixtures/songs').filter((f) => /\.(gp[345x]?)$/i.test(f));
   const count = (s: EditScore) => {
     const c = { bends: 0, slides: 0, graceNotes: 0, peak: 0 };
     const note = (n: EditNote) => {
@@ -340,7 +340,7 @@ describe('corpus', () => {
     let model = { bends: 0, slides: 0, graceNotes: 0 };
     let source = { bends: 0, slides: 0, graceNotes: 0 };
     for (const f of files) {
-      const raw = loadScoreFromBytes(new Uint8Array(readFileSync(`src/${f}`)));
+      const raw = loadScoreFromBytes(new Uint8Array(readFileSync(`tests/fixtures/songs/${f}`)));
       const c = count(fromAlphaTab(raw).score);
       model = { bends: model.bends + c.bends, slides: model.slides + c.slides, graceNotes: model.graceNotes + c.graceNotes };
       for (const t of raw.tracks) {
@@ -362,7 +362,7 @@ describe('corpus', () => {
   }, 60_000);
   test('through GP7 every bend survives with its peak, and the second trip is exact', () => {
     for (const f of files) {
-      const first = fromAlphaTab(loadScoreFromBytes(new Uint8Array(readFileSync(`src/${f}`)))).score;
+      const first = fromAlphaTab(loadScoreFromBytes(new Uint8Array(readFileSync(`tests/fixtures/songs/${f}`)))).score;
       const gp = viaGp(first);
       const [a, b] = [count(first), count(gp)];
       expect(b, f).toEqual(a);
