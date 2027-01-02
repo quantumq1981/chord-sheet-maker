@@ -168,7 +168,7 @@ one part, pick Bass standard ("3 notes out of range"), then Drop D + capo 2 → 
 Write → Bar and track shows Drop D, capo 2. Cancel loads nothing.
 W3 part 3 run: serve this repo's `dist/` at `/chord-sheet-maker/` and Pro's root at `/chord-sheet-maker-pro/` on ONE
 origin (the handoff is same-origin localStorage); in Pro click **Edit a tab or score in Chord Sheet Maker ↗**, pick
-`src/Steely Dan - Peg.gp4` → Write opens, toast "From Chord Sheet Maker Pro: …"; for TTP, write an envelope built
+`tests/fixtures/songs/Steely Dan - Peg.gp4` → Write opens, toast "From Chord Sheet Maker Pro: …"; for TTP, write an envelope built
 with its engine's `buildEditEnvelope` + `scoreToAlphaTex` and open `/chord-sheet-maker/?import=edit`.
 W3 part 2 run: Write → New tab · Guitar → MIDI keyboard → Record from bar 1 → after the count-in send note
 messages stamped `data-take-start + k·500` (the counter's attribute) → Stop → `4:64 4:65 4:67 4:69 | 2:72 r2`.
@@ -178,7 +178,7 @@ with a fake input, then call its `onmidimessage`) → E chord, A3, C4 → cursor
 
 `npm test` · `npm run build` · then the real app: `npx vite preview --port 4173` and drive it with Playwright
 (Chromium is pre-installed in cloud sessions) at 390×844, 820×1180 and 1366×900. The W2a run: open
-`src/Steely Dan - Peg.gp4` → Edit → arrows to bar 8 → type 7 → ⌘Z → tap a note → Insert bar → type 5 → Done →
+`tests/fixtures/songs/Steely Dan - Peg.gp4` → Edit → arrows to bar 8 → type 7 → ⌘Z → tap a note → Insert bar → type 5 → Done →
 Share → Guitar Pro (.gp); and Write → New tab · Bass → type frets → Play → reload (work is kept).
 W2b part 1 run: Peg → Edit → low E, type 5 → (phone: Techniques tab) P.M., Accent ×2 (heavy) → Chord `am7` → Set
 (shows Am7) → `Cxyz` → Set (refused) → Done; `boz-scaggs-lowdown.gpx` → Edit (60 bars with voice 2) → type → Done
