@@ -1,31 +1,23 @@
 # Chord Sheet Maker
 
-A Vite + React + TypeScript app for rendering MusicXML (`.xml`, `.musicxml`) and compressed MusicXML (`.mxl`) directly in the browser using OpenSheetMusicDisplay.
+Write and edit scores and tab in your browser. It opens the files musicians actually have, draws notation and tab, plays them, and lets you
+edit the tab by hand. Your files stay on your device. (Only if you use Ask does your request, with a summary of the open score, go to Claude.)
 
-## Rendering modes
+**Open it: [bandmaverickpro.com/write](https://bandmaverickpro.com/write/)** (also at
+[quantumq1981.github.io/chord-sheet-maker](https://quantumq1981.github.io/chord-sheet-maker/); work saved at one address stays at that address).
 
-- **Notation** (OpenSheetMusicDisplay)
-- **Tab View** (VexFlow)
-- **AlphaTab View** (AlphaTab notation + tablature renderer)
+It is one of the four Band Maverick Pro apps. Tab Translator Pro reads tabs, scans and recordings, Chord Sheet Maker Pro finishes and performs charts, and
+Band Maverick Pro holds the songs, set lists and gigs. They pass charts to each other.
 
-## Supported uploads
+## What it does
 
-- `.xml` (MusicXML text)
-- `.musicxml` (MusicXML text)
-- `.mxl` (compressed MusicXML container)
-
-## Development
-
-```bash
-npm install
-npm run dev
-```
-
-## Production build
-
-```bash
-npm run build
-```
+- **Open:** MusicXML (`.xml`, `.musicxml`, `.mxl`), Guitar Pro 3 to 8, Power Tab, ChordPro, Ultimate Guitar and chords-over-words text, MIDI, and MP3 / WAV / M4A
+  recordings of one instrument.
+- **Chart:** notation, tab or chord chart; transpose; play it; practise along with a recording.
+- **Write:** a tab editor with lengths, bars, bends, slides, chord names, repeats, tunings and undo. Type a chord progression, play notes in from a MIDI keyboard or the
+  microphone, or ask Claude with your own API key.
+- **Library:** everything you write saves itself; set lists; back up and restore.
+- **Share:** print or PDF, Guitar Pro, MIDI, MusicXML, ChordPro, AlphaTex, CSMPN, images, and straight to the other apps.
 
 ## Practice audio
 
@@ -33,63 +25,25 @@ With a chart open, the headphones button in the chart toolbar shows **Practice a
 
 **Find free music** searches the [Internet Archive](https://archive.org/details/etree) for live shows by artists who allow taping and for Creative Commons or public-domain music, and loads a track straight into the player. It also takes a direct `https://` link to an audio file on a site that lets web pages read it, such as a file in a public GitHub repository. Check that you may use a file before you share anything made with it.
 
-## Export features
+## Development
 
-After loading a file, use the **Export** section in the side panel to:
+```bash
+npm ci
+npm run dev      # local server
+npm test         # all tests
+npm run build    # type check and bundle into dist/
+```
 
-- Download raw XML (`<base>.xml`)
-- Download diagnostics JSON (`<base>.diagnostics.json`) with filename, diagnostics, warnings, render error (if any), and timestamp
-- Export first rendered page as SVG (`<base>.page1.svg`)
-- Export first rendered page as PNG (`<base>.png`)
-- Export rendered pages to PDF (`<base>.pdf`) with selectable page size:
-  - Letter (Portrait): 8.5" × 11" with 0.5" margins
-  - A4 (Portrait): 210 × 297 mm with 12 mm margins
+Pull requests run the tests and the build. A merge to `main` publishes to GitHub Pages (`.github/workflows/deploy.yml`), and bandmaverickpro.com picks it up
+within about an hour.
 
-PDF export scales each page to fit available printable area while preserving aspect ratio to avoid cutoffs. Multi-page scores are exported as multi-page PDFs.
+- `CLAUDE.md`: the engineering guide, rules first. `docs/history/`: how each part was built and measured.
+- `docs/HANDOFF-CONTRACT.md`: how the apps pass charts to each other. `docs/FAMILY-DESIGN.md`: the shared look.
 
-For iOS Safari, exports use a best-effort fallback by opening the generated blob URL in a new tab when direct download behavior is restricted.
+## Full notation from a scan (optional, needs your own server)
 
-## Third-party licenses
-
-- **AlphaTab** (`@coderline/alphatab`) is licensed under **MPL-2.0**.
-- This repository does not modify AlphaTab source files. If any local modifications are made in the future, they must remain available under MPL-2.0 terms.
-- **Signalsmith Stretch** (`signalsmith-stretch` 1.3.2, © Geraint Luff / Signalsmith Audio Ltd.) is licensed under the **MIT License**. Its WASM module is used unmodified, cut from the published file by `scripts/build-stretch-core.mjs`; the licence is served as `public/audio/LICENSE.signalsmith-stretch.txt`.
-
-
-## ChordPro Export
-
-After loading MusicXML/MXL, use **ChordPro Export** in the side panel to generate and export ChordPro from the same in-memory XML used for rendering.
-
-Supported options:
-- 4 bars per line by default (configurable)
-- Mode: Auto, Lyrics Inline, or Grid Only
-- Chord bracket style: Separate (`[C][G7]`) or Combined (`[C G7]`)
-- Repeat strategy: None or Simple Unroll (MVP)
-- Grid-only mode quantizes chord changes per measure into beat slots (derived from time signature top number, default 4). Optional API override: `gridSlotsPerMeasure`.
-
-Actions:
-- Generate ChordPro
-- Copy to clipboard
-- Download `.pro`
-- Share (best effort on browsers that support `navigator.share`, including iOS Safari)
-
-Limitations:
-- Complex repeats/endings are not fully expanded; simple unroll is best-effort.
-
-## GitHub Pages deployment
-
-This repo is configured to deploy via GitHub Actions.
-
-1. Push to `main`.
-2. In GitHub, open **Settings → Pages**.
-3. Set **Source** to **GitHub Actions**.
-
-The site is built with Vite base path set to `/chord-sheet-maker/` for correct asset loading on Pages.
-
-
-## OMR backend integration (Audiveris)
-
-This frontend now supports **sync and async OMR import** in addition to direct MusicXML/MXL upload.
+Chords on a photo or scanned page are read by Tab Translator Pro's Scan, which **Open** offers by itself. Reading the whole notation needs the
+server in `backend/` (FastAPI + Audiveris). It is not part of the live site.
 
 ### Configure API base URL
 
@@ -116,7 +70,7 @@ VITE_OMR_ASYNC_BASE=/api/omr
 
 ### OMR upload flow in the UI
 
-Use the **OMR Import** panel in the side panel:
+On **Open**, unfold **Advanced: full notation from a scan**:
 
 1. Select a `.pdf`, `.png`, `.jpg`, or `.jpeg` file.
 2. Choose processing mode:
@@ -145,3 +99,10 @@ Then open the app and:
 - test **sync mode** with a clean PNG/JPG for fast mobile-friendly processing
 - test **async mode** with a PDF for longer-running jobs
 - continue using direct `.xml` / `.musicxml` / `.mxl` upload as before
+
+## Third-party licences
+
+- **AlphaTab** (`@coderline/alphatab`), MPL-2.0, unmodified. Any local change must stay available under MPL-2.0.
+- **Signalsmith Stretch** (`signalsmith-stretch` 1.3.2, © Geraint Luff / Signalsmith Audio Ltd.), MIT. Its WASM module is used unmodified, cut from the published file by
+  `scripts/build-stretch-core.mjs`; licence: `public/audio/LICENSE.signalsmith-stretch.txt`.
+- **Basic Pitch** (`@spotify/basic-pitch`), Apache-2.0. The model is copied unchanged into `public/models/basic-pitch/` with its licence.
