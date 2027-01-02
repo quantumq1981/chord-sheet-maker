@@ -31,6 +31,8 @@ Code comments and docs name sections of this file ("Phase W4", "Practice audio")
 | [`converters-and-rendering.md`](docs/history/converters-and-rendering.md) | `src/converters/`, `src/renderers/`, `src/parsers/`, `src/stage/`, format detection, print and PDF, the OMR panel |
 | [`handoffs.md`](docs/history/handoffs.md) | The first versions of the hand-off contract (the current spec is `docs/HANDOFF-CONTRACT.md`) |
 
+**When you finish something:** put the dated note in the matching `docs/history/` file (and its heading in the index). Add to this file only a command, a rule or an open item.
+
 Also: `docs/FAMILY-DESIGN.md` before any UI work, `docs/HANDOFF-CONTRACT.md` before any hand-off work, `docs/SESSION-HANDOFF-AND-INTEGRATION.md` for how to verify,
 `NOTES.md` for why PDF export is an image by default.
 
